@@ -13,6 +13,7 @@ export class SupabaseBackend implements Backend {
       const status = error instanceof FunctionsHttpError ? error.context.status : 0;
       // 409: Google access was revoked or never saved. 401: Supabase session ended.
       if (status === 409 || status === 401) throw new AuthExpiredError('Please sign in with Google again');
+      if (status === 503) throw new Error("CloudNein's Google settings need fixing on the server, so tasks can't load.");
       throw new Error('Google Tasks is not responding');
     }
     return data as T;

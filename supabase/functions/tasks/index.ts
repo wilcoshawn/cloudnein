@@ -18,6 +18,7 @@ const json = (body: unknown, status = 200) =>
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 class NeedsReconnect extends Error {}
+class ServerSetupError extends Error {}
 
 async function accessTokenFor(userId: string): Promise<string> {
   const { data: row } = await admin.from('google_tokens').select('*').eq('user_id', userId).maybeSingle();
@@ -36,9 +37,13 @@ async function accessTokenFor(userId: string): Promise<string> {
     }),
   });
   if (!res.ok) {
-    // Revoked or expired: the user has to connect Google again.
-    if (res.status === 400 || res.status === 401) throw new NeedsReconnect();
-    throw new Error(`Google token error ${res.status}`);
+    const reason = ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `status ${res.status}`;
+    console.error('Google token refresh failed:', reason);
+    // Revoked or expired access: the user has to connect Google again.
+    if (reason === 'invalid_grant') throw new NeedsReconnect();
+    // invalid_client / unauthorized_client: GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET is wrong.
+    // Signing in again would not help, so report it instead of looping.
+    throw new ServerSetupError(`Google refused the server's credentials (${reason})`);
   }
   const t = (await res.json()) as { access_token: string; expires_in: number };
   await admin.from('google_tokens').update({
@@ -118,6 +123,7 @@ Deno.serve(async (req) => {
     }
   } catch (e) {
     if (e instanceof NeedsReconnect) return json({ error: 'reconnect_google' }, 409);
+    if (e instanceof ServerSetupError) return json({ error: 'server_setup', message: e.message }, 503);
     console.error(e);
     return json({ error: e instanceof Error ? e.message : 'server_error' }, 500);
   }

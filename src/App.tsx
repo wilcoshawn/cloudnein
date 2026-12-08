@@ -41,15 +41,27 @@ export function App() {
   // the Google refresh token to the server before loading any tasks.
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthReady(true); });
-    const { data } = supabase.auth.onAuthStateChange((event, s) => {
-      if (event === 'SIGNED_IN' && s?.provider_refresh_token) {
-        saveGoogleToken(s.provider_refresh_token)
-          .then(() => setSession(s))
-          .catch(() => setSignInError("Couldn't connect Google Tasks. Please try again."));
-      } else {
-        setSession(s);
+    // Google's refresh token arrives once, in the session right after sign-in.
+    // Save it on the server BEFORE the app may load tasks, or the first load
+    // finds no Google access and reads as signed out.
+    let savedFor: string | null = null;
+    const accept = async (s: Session | null) => {
+      if (s?.provider_refresh_token && savedFor !== s.provider_refresh_token) {
+        savedFor = s.provider_refresh_token;
+        try {
+          await saveGoogleToken(s.provider_refresh_token);
+        } catch {
+          setSignInError("Couldn't connect Google Tasks. Please try again.");
+          await supabase!.auth.signOut();
+          return;
+        }
       }
+      setSession(s);
+      setAuthReady(true);
+    };
+    const { data } = supabase.auth.onAuthStateChange((_event, s) => {
+      // Run outside the auth callback: Supabase warns against awaiting its calls inside it.
+      setTimeout(() => accept(s), 0);
     });
     return () => data.subscription.unsubscribe();
   }, []);
