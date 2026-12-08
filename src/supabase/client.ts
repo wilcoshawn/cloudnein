@@ -14,7 +14,8 @@ export function signInWithGoogle() {
     provider: 'google',
     options: {
       scopes: TASKS_SCOPE,
-      redirectTo: window.location.origin,
+      // Come back to the same page (the connector consent page keeps its request id).
+      redirectTo: window.location.href,
       queryParams: { access_type: 'offline', prompt: 'consent' },
     },
   });

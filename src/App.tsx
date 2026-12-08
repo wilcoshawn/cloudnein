@@ -439,7 +439,7 @@ export function App() {
   useEffect(() => {
     if (MODE !== 'cloud' || !userId || themeSynced.current !== userId) return;
     supabase!.from('user_settings')
-      .upsert({ user_id: userId, data: { wash, font }, updated_at: new Date().toISOString() })
+      .upsert({ user_id: userId, data: { wash, font, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, updated_at: new Date().toISOString() })
       .then(({ error }) => { if (error) setListError("Your theme couldn't be saved to your account."); });
   }, [wash, font, userId]);
   const meta = session?.user.user_metadata as { full_name?: string; name?: string } | undefined;

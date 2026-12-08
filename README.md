@@ -99,3 +99,19 @@ npm test
 - Each person's nesting (`deep_parents`) and Today / This Week lists (`list_entries`) are visible only to them.
 - Changes show at once and are sent to Google in order. If Google refuses one, the list
   reloads from Google and a message says so.
+
+## Connect Claude and ChatGPT (MCP connector)
+
+CloudNein runs an MCP server at `https://<ref>.supabase.co/functions/v1/mcp`
+(deploy with `supabase functions deploy mcp --no-verify-jwt`). Its tools are
+list_tasks, add_task, update_task and delete_task. Locked tasks can't be deleted.
+
+Clients sign in with OAuth 2.1 through Supabase Auth:
+
+1. In Supabase: Authentication > OAuth Server. Turn it on, allow dynamic client
+   registration, and set the authorization path to `/oauth/consent`.
+2. The Site URL (Authentication > URL Configuration) must be CloudNein's live
+   address, and `<live address>/oauth/consent**` must be in the redirect URLs.
+3. In Claude: Settings > Connectors > Add custom connector, paste the MCP URL.
+   In ChatGPT: Settings > Apps & Connectors > Advanced > Developer mode, then
+   create a connector with the MCP URL and OAuth.
