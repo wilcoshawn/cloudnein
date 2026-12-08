@@ -166,6 +166,24 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
 
   const cancelEdit = useCallback((id: string) => { if (drafts.current.has(id)) dropDraft(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Saves a task's details or due date (YYYY-MM-DD, or null to clear). */
+  const edit = useCallback((id: string, patch: { notes?: string; due?: string | null }) => {
+    const cur = rawRef.current;
+    if (!cur || drafts.current.has(id)) return;
+    const due = patch.due === undefined ? undefined : patch.due ? `${patch.due}T00:00:00.000Z` : null;
+    setRaw(cur.map((t) => {
+      if (t.id !== id) return t;
+      const next = { ...t };
+      if (patch.notes !== undefined) next.notes = patch.notes;
+      if (due !== undefined) { if (due) next.due = due; else delete next.due; }
+      return next;
+    }));
+    const body: { notes?: string; due?: string | null } = {};
+    if (patch.notes !== undefined) body.notes = patch.notes;
+    if (due !== undefined) body.due = due;
+    enqueue(async () => { await backend!.patch(resolve(id), body); });
+  }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Moves or nests a task where it was dropped. Returns false if the drop isn't allowed. */
   const move = useCallback((dragId: string, targetId: string, zone: DropZone): boolean => {
     const cur = rawRef.current;
@@ -202,5 +220,5 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
     waiting.current.set(id, fn);
   }, []);
 
-  return { raw, deep, error, clearError: () => setError(null), toggle, move, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
+  return { raw, deep, error, clearError: () => setError(null), toggle, move, edit, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
 }

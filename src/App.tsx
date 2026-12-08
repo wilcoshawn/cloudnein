@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildTree, completion, openOnly, type TaskNode } from './core/tasks';
-import { demoDeepParents, demoTasks } from './core/demo';
+import { demoDeepParents, demoExtras, demoTasks } from './core/demo';
+import { familyOf } from './core/extras';
+import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
+import { useExtras } from './data/useExtras';
+import type { InfoActions } from './ui/InfoPanel';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
 import { DemoBackend, GoogleBackend } from './data/backend';
 import { localDeepStore, supabaseDeepStore } from './data/deepStore';
@@ -93,6 +97,11 @@ export function App() {
     if (MODE === 'browser') return localListStore('cloudnein.listEntries');
     return localListStore('cloudnein.demo.listEntries');
   }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const extrasStore = useMemo(() => {
+    if (MODE === 'cloud') return supabaseExtrasStore(supabase!, userId ?? '');
+    if (MODE === 'browser') return localExtrasStore('cloudnein.extras');
+    return localExtrasStore('cloudnein.demo.extras', demoExtras);
+  }, [userId]);
   const onAuthExpired = useCallback(() => {
     if (MODE === 'cloud') {
       setSignInError('Please sign in with Google again.');
@@ -200,9 +209,27 @@ export function App() {
     return null;
   };
 
+  const ex = useExtras(extrasStore, setListError);
+  const info: InfoActions = {
+    extras: (id) => ex.extras[id] ?? {},
+    familyOf: (id) => familyOf(id, (x) => nodeById.get(x)?.parentId, ex.extras),
+    imageUrls: ex.urls,
+    onOpen: ex.loadImages,
+    onNotes: (id, notes) => store.edit(id, { notes }),
+    onDue: (id, due) => store.edit(id, { due }),
+    onColor: (id, color) => ex.update(id, (e) => ({ ...e, color })),
+    onAddLink: (id, url) => ex.update(id, (e) => ({ ...e, links: [...(e.links ?? []).filter((l) => l.url !== url), { url }] })),
+    onRemoveLink: (id, url) => ex.update(id, (e) => ({ ...e, links: (e.links ?? []).filter((l) => l.url !== url) })),
+    onAddImages: (id, files) => { ex.addImages(id, files); },
+    onRemoveImage: ex.removeImage,
+    onAddComment: (id, text) => ex.update(id, (e) => ({ ...e, comments: [...(e.comments ?? []), { id: crypto.randomUUID(), text, at: new Date().toISOString() }] })),
+    onRemoveComment: (id, cid) => ex.update(id, (e) => ({ ...e, comments: (e.comments ?? []).filter((c) => c.id !== cid) })),
+  };
+
   const actionsFor = (list: ColumnKey): RowActions => {
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     return {
+      info,
       dropFor: (target, zone) => (dropPlan(list, target, zone) ? zone : null),
       onDropOn: (target, zone) => dropPlan(list, target, zone)?.(),
       ...baseActions,

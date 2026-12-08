@@ -39,3 +39,14 @@ export const demoTasks: RawTask[] = [
 export const demoDeepParents: DeepParents = {
   fi: 'sw', pp: 'sw', pl: 'sw', ki: 'pl', mb: 'pl', ms: 'kc', po: 'kc',
 };
+
+/** Sample colours, links and comments for demo mode. */
+export const demoExtras: import('./extras').ExtrasMap = {
+  elm: {
+    color: 'sand',
+    links: [{ url: 'https://example.com/henderson-plans' }],
+    comments: [{ id: 'c1', text: 'Client prefers Tuesday site visits.', at: '2026-12-07T15:30:00.000Z' }],
+  },
+  oak: { color: 'sage' },
+  adm: { color: 'sky' },
+};

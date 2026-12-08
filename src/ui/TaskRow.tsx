@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DropZone } from '../core/move';
 import { formatDue, type TaskNode } from '../core/tasks';
+import { shade } from '../core/extras';
+import { InfoPanel, type InfoActions } from './InfoPanel';
 import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon } from './icons';
 
 /** Drag data type for a task id. */
@@ -43,6 +45,7 @@ export interface RowActions {
   /** The drop this row would accept for the current drag at `zone` (maybe a different zone), or null. */
   dropFor?(target: TaskNode, zone: DropZone): DropZone | null;
   onDropOn?(target: TaskNode, zone: DropZone): void;
+  info: InfoActions;
 }
 
 interface Props {
@@ -56,6 +59,7 @@ interface Props {
 export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props) {
   const [hint, setHint] = useState<DropZone | null>(null);
   const hasKids = node.children.length > 0;
+  const family = actions.info.familyOf(node.id);
   const open = openPath.includes(node.id);
   const selected = actions.selectedId === node.id;
   const editing = actions.editingKey === `${actions.listKey}:${node.id}`;
@@ -63,6 +67,8 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const removable = !!actions.onRemove && !!actions.removable?.has(node.id);
   const draft = actions.isDraft(node.id);
   const showInfo = infoId === node.id && !draft;
+  const [panelMounted, setPanelMounted] = useState(false);
+  useEffect(() => { if (showInfo) setPanelMounted(true); }, [showInfo]);
   const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving', hint && `drop-${hint}`]
     .filter(Boolean).join(' ');
 
@@ -70,7 +76,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
     <>
       <div
         className={cls}
-        style={{ paddingLeft: 20 + node.depth * 22 }}
+        style={{ paddingLeft: 20 + node.depth * 22, ...(family && { background: shade(family, node.depth) }) }}
         onClick={(e) => actions.onSelect(node, e.detail)}
         draggable={!draft && !editing}
         onDragStart={(e) => {
@@ -159,11 +165,8 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
 
       <div className={`expand${showInfo ? ' open' : ''}`}>
         <div className="expand-inner">
-          <div className="info-panel" style={{ paddingLeft: 50 + node.depth * 22 }}>
-            <div className="info-label">Details</div>
-            <p>{node.notes || 'No details yet.'}</p>
-            <p className="info-later">Images, links, comments and colour arrive in milestone 5.</p>
-          </div>
+          {/* Mounted once opened, so closing still animates. */}
+          {(showInfo || panelMounted) && <InfoPanel node={node} open={showInfo} info={actions.info} />}
         </div>
       </div>
 

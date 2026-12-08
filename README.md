@@ -30,6 +30,7 @@ and plan with Today and This Week.
 | Click a list's name | Bring that list to the centre |
 | Drag a task onto Today or This Week | Add it to that list |
 | Drag a task onto the top or bottom edge of another | Move it above or below. In Today and This Week this saves your own order; new arrivals still slot in by due date. |
+| Select a task, then click (i) | Open its panel: details and due date (saved to Google), colour, links, images and comments (kept by CloudNein). Drop or paste pictures onto the panel. A colour carries down the branch, darker each level. |
 | Drag a task onto the middle of another | Nest it inside (any depth; Google keeps one level, CloudNein keeps the rest) |
 | Hover and click × (Today, This Week) | Take a task out of that list |
 

@@ -2,7 +2,7 @@ import type { RawTask } from '../core/tasks';
 import { AuthExpiredError, fetchDefaultListTasks } from '../google/tasksApi';
 
 export interface NewTask { title: string; parent?: string; previous?: string }
-export type TaskPatch = Partial<Pick<RawTask, 'title' | 'status' | 'notes' | 'due'>>;
+export type TaskPatch = Partial<Pick<RawTask, 'title' | 'status' | 'notes'>> & { due?: string | null };
 
 /** Where tasks live. Google in real use; an in-memory copy in demo mode. */
 export interface Backend {
@@ -81,6 +81,7 @@ export class DemoBackend implements Backend {
     const t = this.tasks.find((x) => x.id === id);
     if (!t) throw new Error('Task not found');
     Object.assign(t, patch);
+    if (patch.due === null) delete t.due;
     return { ...t };
   }
 
