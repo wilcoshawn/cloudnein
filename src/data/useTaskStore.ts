@@ -11,7 +11,7 @@ import type { DeepStore } from './deepStore';
  */
 export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAuthExpired: () => void) {
   const [raw, setRawState] = useState<RawTask[] | null>(null);
-  const [deep, setDeepState] = useState<DeepParents>(() => deepStore.load());
+  const [deep, setDeepState] = useState<DeepParents>({});
   const [error, setError] = useState<string | null>(null);
 
   const rawRef = useRef<RawTask[] | null>(null);
@@ -26,7 +26,20 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
   const realId = useRef(new Map<string, string>());
 
   const setRaw = (next: RawTask[]) => { rawRef.current = next; setRawState(next); };
-  const setDeep = (next: DeepParents) => { deepRef.current = next; setDeepState(next); deepStore.save(next); };
+  /** Updates the deep-parent map and saves only the entries that changed. */
+  const setDeep = (next: DeepParents) => {
+    const prev = deepRef.current;
+    deepRef.current = next;
+    setDeepState(next);
+    const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+    for (const k of keys) {
+      // Unsaved new tasks only get stored once Google gives them a real id.
+      const unsaved = k.startsWith('draft-') || next[k]?.startsWith('draft-');
+      if (prev[k] !== next[k] && !unsaved) {
+        deepStore.set(k, next[k] ?? null).catch(() => setError("Nesting couldn't be saved. Please try again."));
+      }
+    }
+  };
   const resolve = (id: string) => realId.current.get(id) ?? id;
 
   const reload = useCallback(async () => {
@@ -43,6 +56,14 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
       else setError(e instanceof Error ? e.message : 'Could not load tasks');
     }
   }, [backend, onAuthExpired]);
+
+  useEffect(() => {
+    let live = true;
+    deepStore.load()
+      .then((d) => { if (live) { deepRef.current = d; setDeepState(d); } })
+      .catch(() => setError("Nesting couldn't be loaded, so deeper tasks show one level up."));
+    return () => { live = false; };
+  }, [deepStore]);
 
   useEffect(() => {
     rawRef.current = null; setRawState(null);

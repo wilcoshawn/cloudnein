@@ -3,7 +3,10 @@ import { buildTree, completion, openOnly, type TaskNode } from './core/tasks';
 import { demoDeepParents, demoTasks } from './core/demo';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
 import { DemoBackend, GoogleBackend } from './data/backend';
-import { localDeepStore } from './data/deepStore';
+import { localDeepStore, supabaseDeepStore } from './data/deepStore';
+import { SupabaseBackend } from './data/supabaseBackend';
+import { saveGoogleToken, signInWithGoogle, supabase } from './supabase/client';
+import type { Session } from '@supabase/supabase-js';
 import { useTaskStore } from './data/useTaskStore';
 import { Column } from './ui/Column';
 import type { RowActions } from './ui/TaskRow';
@@ -16,6 +19,13 @@ const MASTER = 2;
 
 const demoBackend = new DemoBackend(demoTasks);
 
+/**
+ * cloud: Supabase holds the Google tokens and the CloudNein data (the real setup).
+ * browser: Google token in the browser, CloudNein data in this browser (no Supabase yet).
+ * demo: sample tasks, nothing leaves the page.
+ */
+const MODE = supabase ? 'cloud' : CLIENT_ID ? 'browser' : 'demo';
+
 export function App() {
   const [token, setToken] = useState<string | null>(null);
   const [signInError, setSignInError] = useState<string | null>(null);
@@ -24,9 +34,45 @@ export function App() {
   const [editingId, setEditingId] = useState<string>();
   const [fading, setFading] = useState<ReadonlyMap<string, 'shown' | 'leaving'>>(new Map());
 
-  const backend = useMemo(() => (CLIENT_ID ? (token ? new GoogleBackend(token) : null) : demoBackend), [token]);
-  const deepStore = useMemo(() => (CLIENT_ID ? localDeepStore('cloudnein.deepParents') : localDeepStore('cloudnein.demo.deepParents', demoDeepParents)), []);
-  const onAuthExpired = useCallback(() => setToken(null), []);
+  const [session, setSession] = useState<Session | null>(null);
+  const [authReady, setAuthReady] = useState(MODE !== 'cloud');
+
+  // Cloud mode: follow the Supabase session; right after Google sign-in, hand
+  // the Google refresh token to the server before loading any tasks.
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setAuthReady(true); });
+    const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === 'SIGNED_IN' && s?.provider_refresh_token) {
+        saveGoogleToken(s.provider_refresh_token)
+          .then(() => setSession(s))
+          .catch(() => setSignInError("Couldn't connect Google Tasks. Please try again."));
+      } else {
+        setSession(s);
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const userId = session?.user.id;
+  const backend = useMemo(() => {
+    if (MODE === 'cloud') return userId ? new SupabaseBackend(supabase!) : null;
+    if (MODE === 'browser') return token ? new GoogleBackend(token) : null;
+    return demoBackend;
+  }, [token, userId]);
+  const deepStore = useMemo(() => {
+    if (MODE === 'cloud') return supabaseDeepStore(supabase!);
+    if (MODE === 'browser') return localDeepStore('cloudnein.deepParents');
+    return localDeepStore('cloudnein.demo.deepParents', demoDeepParents);
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onAuthExpired = useCallback(() => {
+    if (MODE === 'cloud') {
+      setSignInError('Please sign in with Google again.');
+      supabase!.auth.signOut();
+    } else {
+      setToken(null);
+    }
+  }, []);
   const store = useTaskStore(backend, deepStore, onAuthExpired);
 
   // Pull from Google every 10 s while visible, and when the window regains focus.
@@ -108,12 +154,16 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  if (CLIENT_ID && !token) {
+  if (!authReady) return <main className="signin" aria-busy="true" />;
+  if ((MODE === 'cloud' && !session) || (MODE === 'browser' && !token)) {
+    const go = MODE === 'cloud'
+      ? () => signInWithGoogle().then(({ error }) => { if (error) setSignInError(error.message); })
+      : () => signIn().then(setToken).catch((e) => setSignInError(e.message));
     return (
       <main className="signin">
         <h1>CloudNein ToDo</h1>
         <p>Sign in with Google to see your tasks.</p>
-        <button className="signin-btn" onClick={() => signIn().then(setToken).catch((e) => setSignInError(e.message))}>
+        <button className="signin-btn" onClick={go}>
           Sign in with Google
         </button>
         {signInError && <p className="error" role="alert">{signInError}</p>}
@@ -141,9 +191,10 @@ export function App() {
       <Column name={LISTS[MASTER]} tasks={master} progress={masterProgress} {...col(MASTER)}
         revealId={editingId} onNewTask={() => startNew()} emptyText={store.raw ? 'No open tasks.' : 'Loading…'} />
       <div className="status" aria-live="polite">
-        {!CLIENT_ID && <span>Demo data</span>}
+        {MODE === 'demo' && <span>Demo data</span>}
         {store.error && <button className="error" onClick={store.clearError}>{store.error}</button>}
-        {token && <button onClick={() => { signOut(token); setToken(null); }}>Sign out</button>}
+        {MODE === 'browser' && token && <button onClick={() => { signOut(token); setToken(null); }}>Sign out</button>}
+        {MODE === 'cloud' && session && <button onClick={() => supabase!.auth.signOut()}>Sign out</button>}
       </div>
     </main>
   );
