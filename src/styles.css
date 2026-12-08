@@ -115,3 +115,18 @@ button { font: inherit; color: inherit; }
 .column.drag-over { background: rgba(192, 138, 91, 0.08); }
 .column.drag-over .col-head .progress { background: #E3D3C2; }
 @keyframes settle { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* Hover: 5% darker and 2% larger. Press: 10% darker, back to normal size.
+   The darkening is a see-through layer, so each nesting shade keeps its step. */
+.row { position: relative; transform-origin: center; transition: background 240ms ease, box-shadow 240ms ease, transform 220ms var(--ease); }
+.row::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: #000; opacity: 0; transition: opacity 200ms ease;
+}
+.row:hover { transform: scale(1.02); z-index: 1; }
+.row:hover::before { opacity: 0.05; }
+.row:active { transform: scale(1); transition-duration: 120ms; }
+.row:active::before { opacity: 0.1; transition-duration: 120ms; }
+@media (prefers-reduced-motion: reduce) {
+  .row:hover { transform: none; }
+}
