@@ -84,6 +84,31 @@ const SOUNDS = {
   unlock: (c: AudioContext) => { tone(c, 0, 1568, 1568, 0.08, 0.3, 'triangle'); tone(c, 0.05, 2093, 2093, 0.12, 0.3, 'triangle'); },
   /** Undo: a quick rewind chirp. */
   undo: (c: AudioContext) => { tone(c, 0, 600, 1200, 0.1, 0.4); tone(c, 0.08, 900, 1400, 0.12, 0.35); },
+  /** A list is all done: a soft, relaxing sigh (a breath falling away, with a low hum). */
+  sigh: (c: AudioContext) => {
+    const len = Math.ceil(c.sampleRate * 1.6);
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(); src.buffer = buf;
+    const t = c.currentTime;
+    // Two vowel-like resonances gliding down, like "haaah".
+    const out = c.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.5, t + 0.35);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + 1.55);
+    for (const [from, to, q] of [[900, 560, 6], [1500, 1050, 8]] as const) {
+      const f = c.createBiquadFilter();
+      f.type = 'bandpass'; f.Q.value = q;
+      f.frequency.setValueAtTime(from, t);
+      f.frequency.exponentialRampToValueAtTime(to, t + 1.4);
+      src.connect(f).connect(out);
+    }
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2200;
+    out.connect(lp).connect(master!);
+    src.start(t); src.stop(t + 1.6);
+    tone(c, 0.05, 233, 175, 1.3, 0.12);
+  },
   /** A question or warning: a gentle two-tone. */
   alert: (c: AudioContext) => { tone(c, 0, 660, 660, 0.14, 0.4); tone(c, 0.12, 523, 523, 0.2, 0.35); },
 };

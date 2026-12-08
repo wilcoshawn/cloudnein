@@ -55,6 +55,8 @@ export function App() {
   const [activeList, setActiveList] = useState<ColumnKey>('master');
   const [listError, setListError] = useState<string | null>(null);
   /** A task just added, for its entrance: tilting up at the top, or growing in between. */
+  const [celebrating, setCelebrating] = useState<ColumnKey | null>(null);
+  const lastTick = useRef(0);
   const [entering, setEntering] = useState<{ id: string; kind: 'tilt' | 'grow' } | null>(null);
   const [fading, setFading] = useState<ReadonlyMap<string, 'shown' | 'leaving'>>(new Map());
 
@@ -177,6 +179,27 @@ export function App() {
   const leaving = useMemo(() => new Set([...fading].filter(([, s]) => s === 'leaving').map(([id]) => id)), [fading]);
   const master = useMemo(() => openOnly(tree, keep), [tree, keep]);
   const lists = useLists(tree, !!store.raw, listStore, setListError);
+  // The last open task in a list was just ticked off: a little "all done" moment.
+  const openCounts = {
+    today: lists.today.groups.flatMap((g) => g.tasks).filter((t) => !t.done).length,
+    week: lists.week.groups.flatMap((g) => g.tasks).filter((t) => !t.done).length,
+    master: tree.filter((t) => !t.done).length,
+  };
+  const prevCounts = useRef(openCounts);
+  useEffect(() => {
+    const prev = prevCounts.current;
+    prevCounts.current = openCounts;
+    if (Date.now() - lastTick.current > 1500) return;
+    // Prefer the list in view: centred, then the one last clicked.
+    const order: ColumnKey[] = [...new Set([focus !== null ? KEYS[focus] : activeList, activeList, 'today', 'week', 'master'] as ColumnKey[])];
+    const done = order.find((k) => prev[k] > 0 && openCounts[k] === 0);
+    if (!done) return;
+    lastTick.current = 0;
+    window.setTimeout(() => play('sigh'), 250);
+    setCelebrating(done);
+    window.setTimeout(() => setCelebrating((c) => (c === done ? null : c)), 2200);
+  }, [openCounts.today, openCounts.week, openCounts.master]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const masterProgress = tree.length ? Math.round((tree.reduce((s, n) => s + completion(n), 0) / tree.length) * 100) : 0;
 
   // Ticked tasks stay a moment, fade, then leave the Master List.
@@ -189,6 +212,7 @@ export function App() {
   };
 
   const toggle = (id: string) => {
+    lastTick.current = Date.now();
     const before = new Map((store.raw ?? []).map((t) => [t.id, t.status]));
     store.toggle(id);
     // Work out which tasks just became done, from the tree as it was.
@@ -473,7 +497,9 @@ export function App() {
         e.preventDefault();
         requestDelete(sel);
       } else if (e.key === 'Escape') {
-        setSelectedId(undefined);
+        // Leave centre stage first; otherwise clear the selection.
+        if (focus !== null) { play('unfocus'); setFocus(null); }
+        else setSelectedId(undefined);
       } else if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ') {
         // Typing starts a new task: beneath the selected one, or at the bottom of the list.
         e.preventDefault();
@@ -510,23 +536,25 @@ export function App() {
     slot: slots[i],
     focused: focus === i,
     blurred: focus !== null && focus !== i,
-    onHeaderClick: () => { play(focus === i ? 'unfocus' : 'focus'); setFocus((f) => (f === i ? null : i)); },
+    onHeaderClick: () => { play(focus === i ? 'unfocus' : 'focus'); setFocus((f) => (f === i ? null : i)); setActiveList(KEYS[i]); },
     onPullAdd: (aboveId?: string) => startNew(KEYS[i], aboveId, '', aboveId ? 'before' : 'top'),
     actions: actionsFor(KEYS[i]),
     revealId: editingKey?.startsWith(`${KEYS[i]}:`) ? editingId : undefined,
     onNewTask: () => startNew(KEYS[i]),
     onActivate: () => setActiveList(KEYS[i]),
     current: activeList === KEYS[i],
+    pullOff: !!editingKey,
+    celebrate: celebrating === KEYS[i],
   });
 
   return (
     <main className="board">
-      <Column name={LISTS[0]} groups={lists.today.groups} progress={lists.today.progress} {...col(0)}
+      <Column name={LISTS[0]} groups={lists.today.groups} progress={lists.today.progress} {...col(0)} emptyPrompt="What's the plan for today?"
         onDropTask={(id) => { play('drop'); lists.add(id, 'today'); }} />
-      <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)}
+      <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)} emptyPrompt="What's up next for this week?"
         onDropTask={(id) => { play('drop'); lists.add(id, 'week'); }} />
       <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
-        emptyText={store.raw ? undefined : 'Loading…'} />
+        emptyText={store.raw ? undefined : 'Loading…'} emptyPrompt={store.raw ? "Let's get started" : undefined} />
       <nav className="tabs" aria-label="Lists">
         {LISTS.map((name, i) => (
           <button key={name} aria-current={activeList === KEYS[i] ? 'page' : undefined} onClick={() => setActiveList(KEYS[i])}>{name}</button>

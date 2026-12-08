@@ -424,3 +424,29 @@ html.reduce-motion .row:hover { transform: none; }
 .status .profile-card .wash { border-radius: 50%; background-clip: padding-box; }
 .status .icon-btn { background: none; border: 0; border-radius: 8px; }
 .status .icon-btn:hover { background: var(--bg); }
+
+/* Centre stage: the other lists sit further back and can't be touched. */
+.column.blurred { filter: blur(7px) brightness(0.72) saturate(0.85); opacity: 0.8; pointer-events: none; user-select: none; }
+
+/* "Start typing" row (clickable), and the empty-list prompt. */
+.new-task { font-size: 13px; color: #9A8B78; }
+.empty-state { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 48px 20px 40px; text-align: center; animation: settle 400ms var(--ease); }
+.empty-state p { margin: 0; font-size: 17px; color: #5E5448; }
+.add-first { width: 48px; height: 48px; color: var(--clay-deep); background: var(--accent-soft); border-color: #E7D3BF; }
+.add-first svg { width: 18px; height: 18px; }
+
+/* All done: an OK hand pops up, wiggles, and drifts away. */
+.column { overflow: hidden; }
+.celebrate { position: absolute; inset: 76px 0 0; display: grid; place-items: center; pointer-events: none; z-index: 5; }
+.celebrate::before { content: ''; position: absolute; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, rgba(192,138,91,0.22), transparent 65%); animation: glow 2200ms ease both; }
+.ok-hand { font-size: 84px; line-height: 1; animation: ok-pop 2200ms var(--spring) both; filter: drop-shadow(0 8px 16px rgba(70,50,30,0.18)); }
+@keyframes ok-pop {
+  0% { transform: translateY(30px) scale(0.2) rotate(-20deg); opacity: 0; }
+  18% { transform: translateY(0) scale(1.12) rotate(6deg); opacity: 1; }
+  28% { transform: scale(1) rotate(-6deg); }
+  38% { transform: rotate(4deg); }
+  48% { transform: rotate(0); }
+  80% { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-40px) scale(0.9); opacity: 0; }
+}
+@keyframes glow { 0% { transform: scale(0.3); opacity: 0; } 25% { opacity: 1; } 100% { transform: scale(1.4); opacity: 0; } }

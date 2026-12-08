@@ -15,6 +15,12 @@ interface Props {
   blurred: boolean;
   onHeaderClick(): void;
   emptyText?: string;
+  /** Shown above a + button when the list has no tasks. */
+  emptyPrompt?: string;
+  /** Plays the "all done" moment over this list. */
+  celebrate?: boolean;
+  /** No pulling to add while a new task is being typed. */
+  pullOff?: boolean;
   actions: RowActions;
   /** Opens the branches above this task so it can be seen (a new task, say). */
   revealId?: string;
@@ -56,7 +62,7 @@ export function Column(p: Props) {
    */
   const bodyRef = useRef<HTMLDivElement>(null);
   const onPullAdd = useRef(p.onPullAdd);
-  onPullAdd.current = p.onPullAdd;
+  onPullAdd.current = p.pullOff ? undefined : p.onPullAdd;
   /**
    * Pull to add. At the top of a list, pulling down over a task adds above it.
    * Anywhere else, rest the pointer on a task for a moment first, so a quick
@@ -145,6 +151,7 @@ export function Column(p: Props) {
       style={{ left: `${p.slot * (100 / 3)}%` }}
       aria-label={p.name}
       onPointerDown={p.onActivate}
+      inert={p.blurred || undefined}
       onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragOver(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}
       onDrop={(e) => {
@@ -175,9 +182,15 @@ export function Column(p: Props) {
           </div>
         ))}
         {!all.length && p.emptyText && <div className="empty-note">{p.emptyText}</div>}
-        <button className="new-task" onClick={p.onNewTask}>
-          <PlusIcon />New task<span className="hint">or just start typing</span>
-        </button>
+        {!all.length && p.emptyPrompt ? (
+          <div className="empty-state">
+            <p>{p.emptyPrompt}</p>
+            <button className="round-btn add-first" onClick={p.onNewTask} aria-label="Add a task"><PlusIcon /></button>
+          </div>
+        ) : (
+          <button className="new-task" onClick={p.onNewTask}>Start typing</button>
+        )}
+        {p.celebrate && <div className="celebrate" aria-live="polite"><span className="ok-hand" role="img" aria-label="All done">👌</span></div>}
         <div className="ruled" aria-hidden="true" />
       </div>
     </section>
