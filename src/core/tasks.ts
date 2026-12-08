@@ -111,9 +111,81 @@ export function latestDue(node: TaskNode): string | undefined {
   return best;
 }
 
-/** Master List: open tasks only. Done tasks drop out but still count toward %. */
-export function openOnly(nodes: TaskNode[]): TaskNode[] {
-  return nodes.filter((n) => !n.done).map((n) => ({ ...n, children: openOnly(n.children) }));
+/**
+ * Master List: open tasks only. Done tasks drop out but still count toward %.
+ * Ids in `keep` stay visible for a moment so a just-ticked task can fade out.
+ */
+export function openOnly(nodes: TaskNode[], keep: ReadonlySet<string> = new Set()): TaskNode[] {
+  return nodes
+    .filter((n) => !n.done || keep.has(n.id) || hasKept(n, keep))
+    .map((n) => ({ ...n, children: openOnly(n.children, keep) }));
+}
+const hasKept = (n: TaskNode, keep: ReadonlySet<string>): boolean =>
+  n.children.some((c) => keep.has(c.id) || hasKept(c, keep));
+
+export interface StatusChange { id: string; status: RawTask['status'] }
+
+/**
+ * Ticking a task ticks everything nested in it; unticking unticks it all.
+ * Ancestors follow: a parent is done exactly when all its children are done.
+ * Returns only the tasks whose stored status must change.
+ */
+export function toggleChanges(raw: RawTask[], deep: DeepParents, id: string): StatusChange[] {
+  const roots = buildTree(raw, deep);
+  const { byId, ancestorsOf } = indexTree(roots);
+  const node = byId.get(id);
+  if (!node) return [];
+  const target = !node.done;
+  const next = new Map<string, boolean>();
+  const setAll = (n: TaskNode) => { next.set(n.id, target); n.children.forEach(setAll); };
+  setAll(node);
+  const doneNow = (n: TaskNode): boolean => next.get(n.id) ?? n.done;
+  for (const a of ancestorsOf(id).reverse()) {
+    const an = byId.get(a)!;
+    next.set(a, an.children.every(doneNow));
+  }
+  const stored = new Map(raw.map((t) => [t.id, t.status]));
+  const out: StatusChange[] = [];
+  for (const [tid, done] of next) {
+    const status = done ? 'completed' : 'needsAction';
+    if (stored.get(tid) !== status) out.push({ id: tid, status });
+  }
+  return out;
+}
+
+export interface InsertPlan {
+  /** Parent in Google: always a top-level task, since Google nests one level only. */
+  googleParent?: string;
+  /** Google sibling to insert after. */
+  previous?: string;
+  /** True parent when it is deeper than Google allows; kept by CloudNein. */
+  deepParent?: string;
+  /** Sort key for the optimistic local copy, between `previous` and the next sibling. */
+  position: string;
+}
+
+/**
+ * Where a new task goes in Google so it lands right below `afterId`, at the
+ * same nesting level. With no `afterId`, it goes at the end of the top level.
+ */
+export function planInsert(raw: RawTask[], deep: DeepParents, afterId?: string): InsertPlan {
+  const roots = buildTree(raw, deep);
+  if (!afterId) {
+    const last = roots.at(-1);
+    const lastRaw = last && raw.find((t) => t.id === last.id);
+    return { previous: last?.id, position: (lastRaw?.position ?? '') + '5' };
+  }
+  const { byId, ancestorsOf } = indexTree(roots);
+  const after = byId.get(afterId);
+  const afterRaw = raw.find((t) => t.id === afterId);
+  if (!after || !afterRaw) return planInsert(raw, deep);
+  const anc = ancestorsOf(afterId);
+  const position = afterRaw.position + '5';
+  if (anc.length === 0) return { previous: afterId, position };
+  if (anc.length === 1) return { googleParent: anc[0], previous: afterId, position };
+  // Depth 2+: Google only nests one level, so it holds the task under the
+  // top-level ancestor; CloudNein keeps the true parent.
+  return { googleParent: anc[0], previous: afterId, deepParent: after.parentId, position };
 }
 
 /** "Dec 8", or "Dec 8, 2027" outside the current year. */

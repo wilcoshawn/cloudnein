@@ -1,0 +1,151 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { planInsert, toggleChanges, type DeepParents, type InsertPlan, type RawTask } from '../core/tasks';
+import { AuthExpiredError } from '../google/tasksApi';
+import type { Backend } from './backend';
+import type { DeepStore } from './deepStore';
+
+/**
+ * Task state with optimistic updates. Every change shows at once, then goes
+ * to the backend through one queue, in order. If the backend refuses, the
+ * list reloads from the backend and a gentle message explains why.
+ */
+export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAuthExpired: () => void) {
+  const [raw, setRawState] = useState<RawTask[] | null>(null);
+  const [deep, setDeepState] = useState<DeepParents>(() => deepStore.load());
+  const [error, setError] = useState<string | null>(null);
+
+  const rawRef = useRef<RawTask[] | null>(null);
+  const deepRef = useRef(deep);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+  /** Bumped on every local change, so a slow poll can't overwrite newer edits. */
+  const version = useRef(0);
+  /** New tasks still being typed: shown locally, sent to the backend only once named. */
+  const drafts = useRef(new Map<string, InsertPlan>());
+  /** Temporary ids of tasks being created, mapped to Google's ids once known. */
+  const realId = useRef(new Map<string, string>());
+
+  const setRaw = (next: RawTask[]) => { rawRef.current = next; setRawState(next); };
+  const setDeep = (next: DeepParents) => { deepRef.current = next; setDeepState(next); deepStore.save(next); };
+  const resolve = (id: string) => realId.current.get(id) ?? id;
+
+  const reload = useCallback(async () => {
+    if (!backend) return;
+    const v = version.current;
+    try {
+      const fresh = await backend.list();
+      if (v === version.current && pending.current === 0) {
+        const keepDrafts = (rawRef.current ?? []).filter((t) => drafts.current.has(t.id));
+        setRaw([...fresh, ...keepDrafts]);
+      }
+    } catch (e) {
+      if (e instanceof AuthExpiredError) onAuthExpired();
+      else setError(e instanceof Error ? e.message : 'Could not load tasks');
+    }
+  }, [backend, onAuthExpired]);
+
+  useEffect(() => {
+    rawRef.current = null; setRawState(null);
+    drafts.current.clear(); realId.current.clear();
+    reload();
+  }, [reload]);
+
+  /** Runs `job` after earlier jobs; on failure, says so and reloads. */
+  const enqueue = (job: () => Promise<void>) => {
+    if (!backend) return;
+    version.current++;
+    pending.current++;
+    queue.current = queue.current
+      .then(job)
+      .catch((e) => {
+        if (e instanceof AuthExpiredError) { onAuthExpired(); return; }
+        setError("That change didn't reach Google, so the list was refreshed.");
+        version.current++;
+      })
+      .finally(() => {
+        pending.current--;
+        if (pending.current === 0) reload();
+      });
+  };
+
+  const toggle = useCallback((id: string) => {
+    const cur = rawRef.current;
+    if (!cur || drafts.current.has(id)) return;
+    const changes = toggleChanges(cur, deepRef.current, id);
+    if (!changes.length) return;
+    const byId = new Map(changes.map((c) => [c.id, c.status]));
+    setRaw(cur.map((t) => (byId.has(t.id) ? { ...t, status: byId.get(t.id)! } : t)));
+    setError(null);
+    enqueue(async () => {
+      for (const c of changes) await backend!.patch(resolve(c.id), { status: c.status });
+    });
+  }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Adds an unnamed task right below `afterId` (same level), or at the end. Returns its id. */
+  const createDraft = useCallback((afterId?: string, initialTitle = ''): string | null => {
+    const cur = rawRef.current;
+    if (!cur) return null;
+    const plan = planInsert(cur, deepRef.current, afterId);
+    const id = `draft-${crypto.randomUUID()}`;
+    drafts.current.set(id, plan);
+    version.current++;
+    setRaw([...cur, { id, title: initialTitle, parent: plan.googleParent, position: plan.position, status: 'needsAction' }]);
+    if (plan.deepParent) setDeep({ ...deepRef.current, [id]: plan.deepParent });
+    return id;
+  }, []);
+
+  const dropDraft = (id: string) => {
+    drafts.current.delete(id);
+    version.current++;
+    setRaw((rawRef.current ?? []).filter((t) => t.id !== id));
+    if (deepRef.current[id]) {
+      const { [id]: _, ...rest } = deepRef.current;
+      setDeep(rest);
+    }
+  };
+
+  /** Saves a title. An unnamed new task is dropped; an emptied title is not saved. */
+  const commitTitle = useCallback((id: string, title: string) => {
+    const cur = rawRef.current;
+    if (!cur) return;
+    const name = title.trim();
+    const plan = drafts.current.get(id);
+    if (plan) {
+      if (!name) return dropDraft(id);
+      drafts.current.delete(id);
+      setRaw(cur.map((t) => (t.id === id ? { ...t, title: name } : t)));
+      enqueue(async () => {
+        const created = await backend!.insert({
+          title: name,
+          parent: plan.googleParent && resolve(plan.googleParent),
+          previous: plan.previous && resolve(plan.previous),
+        });
+        realId.current.set(id, created.id);
+        // Swap the temporary id for Google's id everywhere.
+        setRaw((rawRef.current ?? []).map((t) => (t.id === id ? { ...created, title: t.title } : t.parent === id ? { ...t, parent: created.id } : t)));
+        const d = deepRef.current;
+        if (d[id] || Object.values(d).includes(id)) {
+          const next: DeepParents = {};
+          for (const [k, v] of Object.entries(d)) next[k === id ? created.id : k] = v === id ? created.id : v;
+          setDeep(next);
+        }
+      });
+      return;
+    }
+    const before = cur.find((t) => t.id === id);
+    if (!name || !before || before.title === name) return;
+    setRaw(cur.map((t) => (t.id === id ? { ...t, title: name } : t)));
+    enqueue(async () => { await backend!.patch(resolve(id), { title: name }); });
+  }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cancelEdit = useCallback((id: string) => { if (drafts.current.has(id)) dropDraft(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** For polling: reload unless local changes are still on their way. */
+  const refresh = useCallback(() => {
+    if (pending.current === 0 && drafts.current.size === 0) reload();
+  }, [reload]);
+
+  const isDraft = useCallback((id: string) => drafts.current.has(id), []);
+
+  return { raw, deep, error, clearError: () => setError(null), toggle, createDraft, commitTitle, cancelEdit, refresh, isDraft };
+}

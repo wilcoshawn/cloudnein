@@ -99,3 +99,56 @@ describe('toggleOpen', () => {
     expect(toggleOpen(['a', 'a1'], 'a', ancestorsOf)).toEqual([]);
   });
 });
+
+import { planInsert, toggleChanges } from './tasks';
+
+describe('toggleChanges', () => {
+  const raw = [t('p'), t('a', { parent: 'p' }), t('b', { parent: 'p' }), t('g', { parent: 'p' })];
+  const deep = { g: 'b' }; // p > a, b > g
+
+  it('ticking a parent ticks every nested task', () => {
+    const ch = toggleChanges(raw, deep, 'p');
+    expect(ch.map((c) => c.id).sort()).toEqual(['a', 'b', 'g', 'p']);
+    expect(ch.every((c) => c.status === 'completed')).toBe(true);
+  });
+
+  it('ticking the last open child ticks its ancestors', () => {
+    const r = raw.map((x) => (x.id === 'a' ? { ...x, status: 'completed' as const } : x));
+    const ch = toggleChanges(r, deep, 'g');
+    expect(ch.map((c) => c.id).sort()).toEqual(['b', 'g', 'p']);
+  });
+
+  it('unticking a child unticks its done ancestors', () => {
+    const r = raw.map((x) => ({ ...x, status: 'completed' as const }));
+    const ch = toggleChanges(r, deep, 'g');
+    expect(ch).toEqual(expect.arrayContaining([
+      { id: 'g', status: 'needsAction' }, { id: 'b', status: 'needsAction' }, { id: 'p', status: 'needsAction' },
+    ]));
+    expect(ch.find((c) => c.id === 'a')).toBeUndefined();
+  });
+});
+
+describe('planInsert', () => {
+  const raw = [t('p'), t('q'), t('a', { parent: 'p' }), t('g', { parent: 'p' })];
+  const deep = { g: 'a' }; // p > a > g
+
+  it('below a top-level task: top level, after it', () => {
+    const plan = planInsert(raw, deep, 'p');
+    expect(plan.previous).toBe('p');
+    expect(plan.googleParent).toBeUndefined();
+    expect(plan.deepParent).toBeUndefined();
+  });
+  it('below a level-1 task: Google subtask of the same parent', () => {
+    expect(planInsert(raw, deep, 'a')).toMatchObject({ googleParent: 'p', previous: 'a' });
+  });
+  it('below a level-2 task: Google holds it under the top-level ancestor, CloudNein keeps the parent', () => {
+    expect(planInsert(raw, deep, 'g')).toMatchObject({ googleParent: 'p', previous: 'g', deepParent: 'a' });
+  });
+  it('with nothing selected: end of the top level', () => {
+    expect(planInsert(raw, deep)).toMatchObject({ previous: 'q' });
+  });
+  it('optimistic position sorts right after the selected task', () => {
+    const pos = planInsert(raw, deep, 'p').position;
+    expect(pos > 'p' && pos < 'q').toBe(true);
+  });
+});

@@ -1,9 +1,9 @@
 /**
  * Google sign-in with Google Identity Services (browser token flow).
- * Milestone 1 only reads tasks, so a short-lived browser token is enough.
- * Milestone 2 moves tokens to a server function, as the build spec says.
+ * Uses a short-lived browser token (about an hour; sign in again after).
+ * The server step moves tokens to a server function, as the build spec says.
  */
-const SCOPE = 'https://www.googleapis.com/auth/tasks.readonly';
+const SCOPE = 'https://www.googleapis.com/auth/tasks';
 export const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
 interface TokenResponse { access_token?: string; expires_in?: number; error?: string }
