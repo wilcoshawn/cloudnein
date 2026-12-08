@@ -31,6 +31,8 @@ interface Props {
 
 /** How far (px of trackpad travel) to pull down at the top of a list to add a task. */
 const PULL_AT = 80;
+/** How long the pointer must rest on a task before a pull works in a scrolled list. */
+const REST_MS = 500;
 
 /** Open tasks still to do, as the list shows them (a parent counts once). */
 const remaining = (nodes: TaskNode[]) => nodes.filter((t) => !t.done).length;
@@ -52,29 +54,56 @@ export function Column(p: Props) {
    * Pull to add: with the list already at its top, pulling further down over
    * the tasks (two fingers moving down) reveals a new task at the top.
    */
-  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    const r = pullRef.current;
-    const body = e.currentTarget;
-    if (!p.onPullAdd || Date.now() < r.quietUntil) return;
-    if (e.deltaY >= 0 || body.scrollTop > 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-      if (r.total) { r.total = 0; setPull(0, r.wrap); }
-      return;
-    }
-    // The gap pushes the row down, so the pointer may be over the gap: look at the whole wrapper.
-    const wrapEl = (e.target as HTMLElement).closest<HTMLElement>('.swipe-wrap');
-    const over = wrapEl?.querySelector<HTMLElement>(':scope > .row');
-    if (!over) return;
-    r.total = Math.min(PULL_AT, r.total - e.deltaY);
-    setPull(r.total, over.closest<HTMLElement>('.swipe-wrap'));
-    window.clearTimeout(r.timer);
-    if (r.total >= PULL_AT) {
-      r.total = 0; setPull(0, r.wrap);
-      r.quietUntil = Date.now() + 700; // ignore the rest of the gesture's momentum
-      p.onPullAdd(over.dataset.id);
-      return;
-    }
-    r.timer = window.setTimeout(() => { r.total = 0; setPull(0, r.wrap); }, 160);
-  };
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const onPullAdd = useRef(p.onPullAdd);
+  onPullAdd.current = p.onPullAdd;
+  /**
+   * Pull to add. At the top of a list, pulling down over a task adds above it.
+   * Anywhere else, rest the pointer on a task for a moment first, so a quick
+   * scroll up still scrolls. Native listener: the pull has to stop the scroll.
+   */
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    const g = { lastMove: 0, lastWheel: 0, pulling: false };
+    const onMove = () => { g.lastMove = Date.now(); };
+    const onWheel = (e: WheelEvent) => {
+      const r = pullRef.current;
+      const now = Date.now();
+      const gestureStart = now - g.lastWheel > 200;
+      const sinceWheel = now - g.lastWheel;
+      g.lastWheel = now;
+      if (!onPullAdd.current || now < r.quietUntil) return;
+      const wrapEl = (e.target as HTMLElement).closest<HTMLElement>('.swipe-wrap');
+      const over = wrapEl?.querySelector<HTMLElement>(':scope > .row');
+      if (gestureStart) {
+        // A rest: pointer still and no scrolling for half a second.
+        const rested = now - g.lastMove >= REST_MS && sinceWheel >= REST_MS;
+        g.pulling = !!over && e.deltaY < 0 && Math.abs(e.deltaY) >= Math.abs(e.deltaX) && (body.scrollTop <= 0 || rested);
+      }
+      if (!g.pulling || !over || e.deltaY >= 0) {
+        if (r.total) { r.total = 0; setPull(0, r.wrap); }
+        g.pulling = false;
+        return;
+      }
+      e.preventDefault(); // this gesture is a pull, not a scroll
+      r.total = Math.min(PULL_AT, r.total - e.deltaY);
+      setPull(r.total, wrapEl);
+      window.clearTimeout(r.timer);
+      if (r.total >= PULL_AT) {
+        r.total = 0; setPull(0, r.wrap);
+        r.quietUntil = now + 700; // ignore the rest of the gesture's momentum
+        g.pulling = false;
+        onPullAdd.current(over.dataset.id);
+        return;
+      }
+      r.timer = window.setTimeout(() => { r.total = 0; setPull(0, r.wrap); }, 160);
+    };
+    body.addEventListener('wheel', onWheel, { passive: false });
+    body.addEventListener('pointermove', onMove);
+    return () => { body.removeEventListener('wheel', onWheel); body.removeEventListener('pointermove', onMove); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const all = useMemo(() => p.groups.flatMap((g) => g.tasks), [p.groups]);
   const left = useMemo(() => remaining(all), [all]);
   const { ancestorsOf } = useMemo(() => indexTree(all), [all]);
@@ -135,7 +164,7 @@ export function Column(p: Props) {
           <div style={{ width: `${p.progress}%` }} />
         </div>
       </header>
-      <div className="col-body" role="tree" aria-label={`${p.name} tasks`} onWheel={onWheel}>
+      <div className="col-body" role="tree" aria-label={`${p.name} tasks`} ref={bodyRef}>
         {p.groups.map((g) => (
           <div key={g.key} className="group">
             {g.label && <div className="cluster-label"><BranchIcon /><span>{g.label}</span></div>}
