@@ -9,6 +9,9 @@ import { saveGoogleToken, signInWithGoogle, supabase } from './supabase/client';
 import type { Session } from '@supabase/supabase-js';
 import { useTaskStore } from './data/useTaskStore';
 import { Column } from './ui/Column';
+import { localListStore, supabaseListStore } from './data/listStore';
+import { useLists } from './data/useLists';
+import type { ListKey } from './core/lists';
 import type { RowActions } from './ui/TaskRow';
 
 const POLL_MS = 10_000;
@@ -16,6 +19,8 @@ const POLL_MS = 10_000;
 const FADE_MS = 3_000;
 const LISTS = ['Today', 'This Week', 'Master List'] as const;
 const MASTER = 2;
+type ColumnKey = ListKey | 'master';
+const KEYS: ColumnKey[] = ['today', 'week', 'master'];
 
 const demoBackend = new DemoBackend(demoTasks);
 
@@ -31,7 +36,11 @@ export function App() {
   const [signInError, setSignInError] = useState<string | null>(null);
   const [focus, setFocus] = useState<number | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
-  const [editingId, setEditingId] = useState<string>();
+  /** `${list}:${taskId}` of the title being edited (a task can show in several lists). */
+  const [editingKey, setEditingKey] = useState<string>();
+  /** The list typing adds to: the last one clicked. */
+  const [activeList, setActiveList] = useState<ColumnKey>('master');
+  const [listError, setListError] = useState<string | null>(null);
   const [fading, setFading] = useState<ReadonlyMap<string, 'shown' | 'leaving'>>(new Map());
 
   const [session, setSession] = useState<Session | null>(null);
@@ -77,6 +86,11 @@ export function App() {
     if (MODE === 'browser') return localDeepStore('cloudnein.deepParents');
     return localDeepStore('cloudnein.demo.deepParents', demoDeepParents);
   }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const listStore = useMemo(() => {
+    if (MODE === 'cloud') return supabaseListStore(supabase!);
+    if (MODE === 'browser') return localListStore('cloudnein.listEntries');
+    return localListStore('cloudnein.demo.listEntries');
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
   const onAuthExpired = useCallback(() => {
     if (MODE === 'cloud') {
       setSignInError('Please sign in with Google again.');
@@ -100,6 +114,7 @@ export function App() {
   const keep = useMemo(() => new Set(fading.keys()), [fading]);
   const leaving = useMemo(() => new Set([...fading].filter(([, s]) => s === 'leaving').map(([id]) => id)), [fading]);
   const master = useMemo(() => openOnly(tree, keep), [tree, keep]);
+  const lists = useLists(tree, !!store.raw, listStore, setListError);
   const masterProgress = tree.length ? Math.round((tree.reduce((s, n) => s + completion(n), 0) / tree.length) * 100) : 0;
 
   // Ticked tasks stay a moment, fade, then leave the Master List.
@@ -127,24 +142,49 @@ export function App() {
     }
   };
 
-  const startNew = (afterId?: string, initial = '') => {
+  /**
+   * Starts a new task in a list, right below `afterId` at the same level, or at the
+   * end. In Today or This Week it also joins that list (unless it sits inside a
+   * parent already in the list, which brings it along).
+   */
+  const startNew = (list: ColumnKey, afterId?: string, initial = '') => {
+    const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     const id = store.createDraft(afterId, initial);
-    if (id) { setSelectedId(id); setEditingId(id); }
+    if (!id) return;
+    if (view && (!afterId || view.roots.has(afterId))) {
+      lists.add(id, list as ListKey); // shows it while typing; saved once Google gives it an id
+      store.whenCreated(id, (real) => lists.add(real, list as ListKey));
+    }
+    setSelectedId(id);
+    setEditingKey(`${list}:${id}`);
   };
 
-  const actions: RowActions = {
-    selectedId, editingId, leaving, isDraft: store.isDraft,
-    onSelect: (node) => setSelectedId(node.id),
+  const editingId = editingKey?.slice(editingKey.indexOf(':') + 1);
+  const baseActions = {
+    selectedId, editingKey, leaving, isDraft: store.isDraft,
+    onSelect: (node: TaskNode) => setSelectedId(node.id),
     onToggle: toggle,
-    onStartEdit: (id) => { setSelectedId(id); setEditingId(id); },
-    onCommit: (id, title) => { store.commitTitle(id, title); setEditingId(undefined); },
-    onCancel: (id) => { store.cancelEdit(id); setEditingId(undefined); },
-    onCommitAndNew: (id, title) => {
-      const keepGoing = title.trim() !== '';
-      store.commitTitle(id, title);
-      setEditingId(undefined);
-      if (keepGoing) startNew(id);
-    },
+    onCommit: (id: string, title: string) => { store.commitTitle(id, title); setEditingKey(undefined); },
+    onCancel: (id: string) => { store.cancelEdit(id); setEditingKey(undefined); },
+  };
+  const actionsFor = (list: ColumnKey): RowActions => {
+    const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
+    return {
+      ...baseActions,
+      listKey: list,
+      // In Master, a ticked task fades out; in Today and This Week it stays, sunk to the bottom.
+      leaving: list === 'master' ? leaving : new Set(),
+      crumbs: view?.crumbs,
+      removable: view?.roots,
+      onRemove: view ? (id) => lists.remove(id, list as ListKey) : undefined,
+      onStartEdit: (id) => { setSelectedId(id); setEditingKey(`${list}:${id}`); },
+      onCommitAndNew: (id, title) => {
+        const keepGoing = title.trim() !== '';
+        store.commitTitle(id, title);
+        setEditingKey(undefined);
+        if (keepGoing) startNew(list, id);
+      },
+    };
   };
 
   // cmd+N (or cmd+Enter, which browsers leave alone) adds below the selected task.
@@ -152,14 +192,14 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (editingId || el.closest('input, textarea, [contenteditable="true"]')) return;
+      if (editingKey || el.closest('input, textarea, [contenteditable="true"]')) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && (e.key.toLowerCase() === 'n' || e.key === 'Enter')) {
         e.preventDefault();
-        startNew(selectedId);
+        startNew(activeList, selectedId);
       } else if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ') {
         e.preventDefault();
-        startNew(undefined, e.key);
+        startNew(activeList, undefined, e.key);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -193,18 +233,24 @@ export function App() {
     focused: focus === i,
     blurred: focus !== null && focus !== i,
     onHeaderClick: () => setFocus((f) => (f === i ? null : i)),
-    actions,
+    actions: actionsFor(KEYS[i]),
+    revealId: editingKey?.startsWith(`${KEYS[i]}:`) ? editingId : undefined,
+    onNewTask: () => startNew(KEYS[i]),
+    onActivate: () => setActiveList(KEYS[i]),
   });
 
   return (
     <main className="board">
-      <Column name={LISTS[0]} tasks={[]} progress={0} {...col(0)} onNewTask={null} emptyText="Tasks due today will appear here (milestone 3)." />
-      <Column name={LISTS[1]} tasks={[]} progress={0} {...col(1)} onNewTask={null} emptyText="Tasks due this week will appear here (milestone 3)." />
-      <Column name={LISTS[MASTER]} tasks={master} progress={masterProgress} {...col(MASTER)}
-        revealId={editingId} onNewTask={() => startNew()} emptyText={store.raw ? 'No open tasks.' : 'Loading…'} />
+      <Column name={LISTS[0]} groups={lists.today.groups} progress={lists.today.progress} {...col(0)}
+        onDropTask={(id) => lists.add(id, 'today')} emptyText="Drag tasks here, or give them today's date." />
+      <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)}
+        onDropTask={(id) => lists.add(id, 'week')} emptyText="Drag tasks here, or give them a date this week." />
+      <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
+        emptyText={store.raw ? 'No open tasks.' : 'Loading…'} />
       <div className="status" aria-live="polite">
         {MODE === 'demo' && <span>Demo data</span>}
         {store.error && <button className="error" onClick={store.clearError}>{store.error}</button>}
+        {listError && <button className="error" onClick={() => setListError(null)}>{listError}</button>}
         {MODE === 'browser' && token && <button onClick={() => { signOut(token); setToken(null); }}>Sign out</button>}
         {MODE === 'cloud' && session && <button onClick={() => supabase!.auth.signOut()}>Sign out</button>}
       </div>

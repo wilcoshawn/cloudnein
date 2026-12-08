@@ -89,3 +89,25 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .column, .expand, .row, .progress > div { transition-duration: 1ms; }
 }
+
+/* Milestone 3: clusters, parent names, taking out, dragging between lists */
+.cluster-label {
+  display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 20px; flex-shrink: 0;
+  font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--quiet);
+  background: var(--bg); border-bottom: 1px solid var(--rule);
+}
+.group { display: flex; flex-direction: column; flex-shrink: 0; animation: settle 300ms var(--ease); }
+.title-stack { display: flex; flex-direction: column; min-width: 0; }
+.crumb { font-size: 11px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.remove-btn {
+  border: 0; background: none; color: var(--quiet); width: 24px; height: 24px; margin: -4px -6px -4px 0; padding: 0;
+  border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer;
+  opacity: 0; transition: opacity 200ms ease, background 200ms ease;
+}
+.row:hover .remove-btn, .remove-btn:focus-visible { opacity: 1; }
+.remove-btn:hover { background: var(--pill); color: var(--ink); }
+.row[draggable='true'] { cursor: grab; }
+.row[draggable='true']:active { cursor: grabbing; }
+.column.drag-over { background: rgba(192, 138, 91, 0.08); }
+.column.drag-over .col-head .progress { background: #E3D3C2; }
+@keyframes settle { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

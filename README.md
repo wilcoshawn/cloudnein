@@ -1,20 +1,35 @@
 # CloudNein ToDo
 
 A calm three-column task manager (Today, This Week, Master List) on top of Google Tasks.
-Milestones 1 and 2 of the build spec are in: sign in with Google, see your Master List with
-nesting, % complete and rolled-up due dates, tick tasks, add tasks and rename them, with
-changes syncing both ways.
+Milestones 1 to 3 of the build spec are in: sign in with Google; see your Master List with
+nesting, % complete and rolled-up due dates; tick, add and rename tasks with two-way sync;
+and plan with Today and This Week.
+
+## How Today and This Week work
+
+- A task due today appears in Today; a task due this week (Monday to Sunday) appears in This Week.
+- Drag a task from Master to This Week, or from This Week to Today. It stays where it came from.
+  Dragging from Master straight to Today adds it to This Week too.
+- Dragging a parent brings its children along.
+- This Week groups tasks from the same top-level parent under that parent's name.
+- Today sorts the most urgent first and tasks with no date last. A child task on its own shows
+  its parent's name under its title.
+- Ticked tasks fade and sink to the bottom. They leave This Week after Sunday.
+- At midnight Today starts fresh. Open tasks from yesterday's Today stay in This Week.
+- Hover a task at the top of Today or This Week and click × to take it out of that list only.
 
 ## Using it
 
 | Do this | To |
 | --- | --- |
 | Click a checkbox | Tick a task. Ticking a parent ticks everything nested in it. |
-| Start typing anywhere | Add a task at the bottom of the Master List |
+| Start typing anywhere | Add a task at the bottom of the last list you clicked |
 | cmd+N or cmd+Enter | Add a task right below the selected one, at the same level |
 | Double-click a title | Rename it. Enter saves, Escape cancels. |
 | Click a parent | Open it (and close the one that was open) |
 | Click a list's name | Bring that list to the centre |
+| Drag a task onto Today or This Week | Add it to that list |
+| Hover and click × (Today, This Week) | Take a task out of that list |
 
 Browsers keep cmd+N for "new window", so in a browser use cmd+Enter. cmd+N will work in the Mac app.
 
@@ -70,6 +85,6 @@ npm test
 
 - Google refresh tokens live in the `google_tokens` table, which browsers can't read
   (row level security with no policies). Only the `tasks` server function uses them.
-- Each person's nesting data in `deep_parents` is visible only to them.
+- Each person's nesting (`deep_parents`) and Today / This Week lists (`list_entries`) are visible only to them.
 - Changes show at once and are sent to Google in order. If Google refuses one, the list
   reloads from Google and a message says so.

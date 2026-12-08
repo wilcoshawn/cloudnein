@@ -24,6 +24,8 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
   const drafts = useRef(new Map<string, InsertPlan>());
   /** Temporary ids of tasks being created, mapped to Google's ids once known. */
   const realId = useRef(new Map<string, string>());
+  /** Callbacks waiting for a new task's real id. */
+  const waiting = useRef(new Map<string, (id: string) => void>());
 
   const setRaw = (next: RawTask[]) => { rawRef.current = next; setRawState(next); };
   /** Updates the deep-parent map and saves only the entries that changed. */
@@ -142,6 +144,8 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
           previous: plan.previous && resolve(plan.previous),
         });
         realId.current.set(id, created.id);
+        waiting.current.get(id)?.(created.id);
+        waiting.current.delete(id);
         // Swap the temporary id for Google's id everywhere.
         setRaw((rawRef.current ?? []).map((t) => (t.id === id ? { ...created, title: t.title } : t.parent === id ? { ...t, parent: created.id } : t)));
         const d = deepRef.current;
@@ -168,5 +172,13 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
 
   const isDraft = useCallback((id: string) => drafts.current.has(id), []);
 
-  return { raw, deep, error, clearError: () => setError(null), toggle, createDraft, commitTitle, cancelEdit, refresh, isDraft };
+  /** Calls `fn` with the task's real id once Google has created it (right away if it exists). */
+  const whenCreated = useCallback((id: string, fn: (realId: string) => void) => {
+    if (!id.startsWith('draft-')) return fn(id);
+    const known = realId.current.get(id);
+    if (known) return fn(known);
+    waiting.current.set(id, fn);
+  }, []);
+
+  return { raw, deep, error, clearError: () => setError(null), toggle, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
 }

@@ -1,11 +1,22 @@
 import { useEffect, useRef } from 'react';
 import { formatDue, type TaskNode } from '../core/tasks';
-import { BranchIcon, CalendarIcon, CheckIcon, InfoIcon } from './icons';
+import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon } from './icons';
+
+/** Drag data type for a task id. */
+export const DRAG_TYPE = 'application/x-cloudnein-task';
 
 /** What a row can ask the app to do. */
 export interface RowActions {
+  /** Which list these rows are in; the same task can show in several lists. */
+  listKey: string;
   selectedId?: string;
-  editingId?: string;
+  /** `${listKey}:${taskId}` of the title being edited, so only one list shows the input. */
+  editingKey?: string;
+  /** Parent's name for a child shown on its own. */
+  crumbs?: Map<string, string>;
+  /** Tasks at the top of the list; only these can be taken out of it. */
+  removable?: Set<string>;
+  onRemove?(id: string): void;
   /** Ids fading out of the list after being ticked. */
   leaving: ReadonlySet<string>;
   isDraft(id: string): boolean;
@@ -30,7 +41,9 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const hasKids = node.children.length > 0;
   const open = openPath.includes(node.id);
   const selected = actions.selectedId === node.id;
-  const editing = actions.editingId === node.id;
+  const editing = actions.editingKey === `${actions.listKey}:${node.id}`;
+  const crumb = actions.crumbs?.get(node.id);
+  const removable = !!actions.onRemove && !!actions.removable?.has(node.id);
   const draft = actions.isDraft(node.id);
   const showInfo = infoId === node.id && !draft;
   const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving']
@@ -42,6 +55,11 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
         className={cls}
         style={{ paddingLeft: 20 + node.depth * 22 }}
         onClick={(e) => actions.onSelect(node, e.detail)}
+        draggable={!draft && !editing}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_TYPE, node.id);
+          e.dataTransfer.effectAllowed = 'copy';
+        }}
         aria-expanded={hasKids ? open : undefined}
         role="treeitem"
         aria-selected={selected}
@@ -60,8 +78,11 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
           {editing ? (
             <TitleInput node={node} actions={actions} />
           ) : (
-            <span className="title" onDoubleClick={(e) => { e.stopPropagation(); actions.onStartEdit(node.id); }}>
-              {node.title}
+            <span className="title-stack">
+              <span className="title" onDoubleClick={(e) => { e.stopPropagation(); actions.onStartEdit(node.id); }}>
+                {node.title}
+              </span>
+              {crumb && <span className="crumb">{crumb}</span>}
             </span>
           )}
           {selected && !editing && !draft && (
@@ -83,6 +104,16 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
             </>
           )}
           {node.displayDue && <span className="due"><CalendarIcon />{formatDue(node.displayDue)}</span>}
+          {removable && (
+            <button
+              className="remove-btn"
+              aria-label={`Take "${node.title}" out of this list`}
+              title="Take out of this list"
+              onClick={(e) => { e.stopPropagation(); actions.onRemove!(node.id); }}
+            >
+              <CloseIcon />
+            </button>
+          )}
         </span>
       </div>
 

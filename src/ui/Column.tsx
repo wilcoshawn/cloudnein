@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { ListGroup } from '../core/lists';
 import { indexTree, toggleOpen, type TaskNode } from '../core/tasks';
-import { PlusIcon } from './icons';
-import { TaskRow, type RowActions } from './TaskRow';
+import { BranchIcon, PlusIcon } from './icons';
+import { DRAG_TYPE, TaskRow, type RowActions } from './TaskRow';
 
 interface Props {
   name: string;
-  tasks: TaskNode[];
+  groups: ListGroup[];
   /** 0 to 100, for the header's progress line. */
   progress: number;
   slot: number;
@@ -16,14 +17,19 @@ interface Props {
   actions: RowActions;
   /** Opens the branches above this task so it can be seen (a new task, say). */
   revealId?: string;
-  /** Null hides the button's action until the list supports adding. */
-  onNewTask: (() => void) | null;
+  onNewTask(): void;
+  /** Set on lists that accept tasks dragged in from another list. */
+  onDropTask?(taskId: string): void;
+  /** Marks this list as the one typing adds to. */
+  onActivate(): void;
 }
 
 export function Column(p: Props) {
   const [openPath, setOpenPath] = useState<string[]>([]);
   const [infoId, setInfoId] = useState<string>();
-  const { ancestorsOf } = useMemo(() => indexTree(p.tasks), [p.tasks]);
+  const [dragOver, setDragOver] = useState(false);
+  const all = useMemo(() => p.groups.flatMap((g) => g.tasks), [p.groups]);
+  const { ancestorsOf } = useMemo(() => indexTree(all), [all]);
 
   useEffect(() => {
     if (!p.revealId) return;
@@ -33,7 +39,7 @@ export function Column(p: Props) {
 
   const actions: RowActions = {
     ...p.actions,
-    onSelect(node, clicks) {
+    onSelect(node: TaskNode, clicks: number) {
       p.actions.onSelect(node, clicks);
       if (infoId && infoId !== node.id) setInfoId(undefined);
       // The second click of a double-click edits the title; it shouldn't close the branch again.
@@ -41,8 +47,22 @@ export function Column(p: Props) {
     },
   };
 
+  const accepts = (e: React.DragEvent) => !!p.onDropTask && e.dataTransfer.types.includes(DRAG_TYPE);
+
   return (
-    <section className={`column${p.blurred ? ' blurred' : ''}`} style={{ left: `${p.slot * (100 / 3)}%` }} aria-label={p.name}>
+    <section
+      className={`column${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}`}
+      style={{ left: `${p.slot * (100 / 3)}%` }}
+      aria-label={p.name}
+      onPointerDown={p.onActivate}
+      onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragOver(true); } }}
+      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}
+      onDrop={(e) => {
+        setDragOver(false);
+        const id = e.dataTransfer.getData(DRAG_TYPE);
+        if (id && p.onDropTask) { e.preventDefault(); p.onDropTask(id); }
+      }}
+    >
       <header className="col-head">
         <h2><button onClick={p.onHeaderClick} aria-pressed={p.focused}>{p.name}</button></h2>
         <div className="progress" role="progressbar" aria-valuenow={p.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.name} complete`}>
@@ -50,17 +70,17 @@ export function Column(p: Props) {
         </div>
       </header>
       <div className="col-body" role="tree" aria-label={`${p.name} tasks`}>
-        {p.tasks.map((t) => (
-          <TaskRow key={t.id} node={t} openPath={openPath} infoId={infoId}
-            onInfoClick={(n) => setInfoId((cur) => (cur === n.id ? undefined : n.id))} actions={actions} />
+        {p.groups.map((g) => (
+          <div key={g.key} className="group">
+            {g.label && <div className="cluster-label"><BranchIcon /><span>{g.label}</span></div>}
+            {g.tasks.map((t) => (
+              <TaskRow key={t.id} node={t} openPath={openPath} infoId={infoId}
+                onInfoClick={(n) => setInfoId((cur) => (cur === n.id ? undefined : n.id))} actions={actions} />
+            ))}
+          </div>
         ))}
-        {!p.tasks.length && p.emptyText && <div className="empty-note">{p.emptyText}</div>}
-        <button
-          className="new-task"
-          disabled={!p.onNewTask}
-          title={p.onNewTask ? undefined : 'Adding to this list arrives in milestone 3'}
-          onClick={p.onNewTask ?? undefined}
-        >
+        {!all.length && p.emptyText && <div className="empty-note">{p.emptyText}</div>}
+        <button className="new-task" onClick={p.onNewTask}>
           <PlusIcon />New task<span className="hint">or just start typing</span>
         </button>
         <div className="ruled" aria-hidden="true" />

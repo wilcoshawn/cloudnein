@@ -23,3 +23,6 @@ export const CheckIcon = () => (
 export const PlusIcon = () => (
   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" {...base}><path d="M12 5v14M5 12h14" /></svg>
 );
+export const CloseIcon = () => (
+  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" {...base}><path d="M18 6 6 18M6 6l12 12" /></svg>
+);
