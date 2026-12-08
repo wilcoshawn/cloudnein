@@ -212,6 +212,13 @@ export function App() {
    * parent already in the list, which brings it along).
    */
   const startNew = (list: ColumnKey, afterId?: string, initial = '', where: 'after' | 'child' | 'top' | 'before' = 'after') => {
+    // A title still being typed is finished first: saved if it has text, dropped if empty,
+    // so starting another task never leaves a blank one behind.
+    if (editingId) {
+      const input = document.querySelector<HTMLInputElement>('.title-input');
+      store.commitTitle(editingId, input?.value ?? '');
+      setEditingKey(undefined);
+    }
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     // New tasks in Today are due today; in This Week, due this Sunday.
     const p = periods(new Date());
@@ -239,7 +246,6 @@ export function App() {
     onToggle: toggle,
     onCommit: (id: string, title: string) => { store.commitTitle(id, title); setEditingKey(undefined); },
     onCancel: (id: string) => { store.cancelEdit(id); setEditingKey(undefined); },
-    onSaveQuiet: (id: string, title: string) => store.commitTitle(id, title),
   };
   const nodeById = useMemo(() => {
     const m = new Map<string, TaskNode>();
