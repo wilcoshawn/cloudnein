@@ -6,6 +6,8 @@ import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
 import { useExtras } from './data/useExtras';
 import type { InfoActions } from './ui/InfoPanel';
 import { Shortcuts } from './ui/Shortcuts';
+import { Settings } from './ui/Settings';
+import { FONTS, Profile, WASHES, type Font, type Wash } from './ui/Profile';
 import { Dialog, type DialogSpec } from './ui/Dialog';
 import { play, playCheck } from './ui/sound';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
@@ -237,6 +239,7 @@ export function App() {
     onToggle: toggle,
     onCommit: (id: string, title: string) => { store.commitTitle(id, title); setEditingKey(undefined); },
     onCancel: (id: string) => { store.cancelEdit(id); setEditingKey(undefined); },
+    onSaveQuiet: (id: string, title: string) => store.commitTitle(id, title),
   };
   const nodeById = useMemo(() => {
     const m = new Map<string, TaskNode>();
@@ -360,6 +363,17 @@ export function App() {
     try { localStorage.setItem('cloudnein.lessMotion', lessMotion ? '1' : '0'); } catch { /* blocked */ }
   }, [lessMotion]);
   const [showKeys, setShowKeys] = useState(false);
+  // Theme: a colour wash for the background and a typeface, remembered in this browser.
+  const [wash, setWash] = useState<Wash>(() => (localStorage.getItem('cloudnein.wash') as Wash) in WASHES ? localStorage.getItem('cloudnein.wash') as Wash : 'sand');
+  const [font, setFont] = useState<Font>(() => (localStorage.getItem('cloudnein.font') as Font) in FONTS ? localStorage.getItem('cloudnein.font') as Font : 'dm');
+  useEffect(() => {
+    const root = document.documentElement.style;
+    root.setProperty('--bg', WASHES[wash].bg);
+    root.setProperty('--font', FONTS[font].stack);
+    try { localStorage.setItem('cloudnein.wash', wash); localStorage.setItem('cloudnein.font', font); } catch { /* blocked */ }
+  }, [wash, font]);
+  const meta = session?.user.user_metadata as { full_name?: string; name?: string } | undefined;
+  const displayName = MODE === 'demo' ? 'Demo' : meta?.full_name || meta?.name || session?.user.email || 'You';
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem('cloudnein.sound') !== '0');
   useEffect(() => {
     document.documentElement.classList.toggle('mute', !soundOn);
@@ -496,14 +510,18 @@ export function App() {
       {dialog && <Dialog spec={dialog} onClose={() => setDialog(null)} />}
       {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
       <div className="status" aria-live="polite">
-        {MODE === 'demo' && <span>Demo data</span>}
         {store.error && <button className="error" onClick={store.clearError}>{store.error}</button>}
         {listError && <button className="error" onClick={() => setListError(null)}>{listError}</button>}
-        <button onClick={() => setShowKeys((v) => !v)} aria-pressed={showKeys}>Shortcuts</button>
-        <button onClick={() => setSoundOn((v) => !v)} aria-pressed={soundOn}>Sound</button>
-        <button onClick={() => setLessMotion((v) => !v)} aria-pressed={lessMotion} title="Calmer: fewer animations">Less motion</button>
-        {MODE === 'browser' && token && <button onClick={() => { signOut(token); setToken(null); }}>Sign out</button>}
-        {MODE === 'cloud' && session && <button onClick={() => supabase!.auth.signOut()}>Sign out</button>}
+        <Settings
+          showKeys={showKeys} onKeys={() => setShowKeys((v) => !v)}
+          soundOn={soundOn} onSound={() => setSoundOn((v) => !v)}
+          lessMotion={lessMotion} onMotion={() => setLessMotion((v) => !v)}
+        />
+        <Profile
+          name={displayName}
+          onSignOut={MODE === 'browser' && token ? () => { signOut(token); setToken(null); } : MODE === 'cloud' && session ? () => supabase!.auth.signOut() : undefined}
+          wash={wash} onWash={setWash} font={font} onFont={setFont}
+        />
       </div>
     </main>
   );

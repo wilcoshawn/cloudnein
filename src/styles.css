@@ -6,7 +6,7 @@
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--ink); font-family: 'DM Sans', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font, 'DM Sans', system-ui, sans-serif); transition: background 500ms ease; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
 
 .board { position: relative; height: 100vh; overflow: hidden; }
@@ -344,3 +344,83 @@ html.reduce-motion .row:hover { transform: none; }
 /* While pulling: a soft gap opens above the hovered task, where the new one will land. */
 .swipe-wrap { border-top: 0 solid var(--accent-soft); transition: grid-template-rows 280ms var(--ease) 240ms, opacity 200ms ease 240ms, border-top-width 240ms var(--ease); }
 .swipe-wrap.pulling { border-top-width: var(--pull, 0); transition: border-top-width 80ms linear; }
+
+/* Inline text fields: no focus box, they keep their own underline or none. */
+.title-input:focus-visible, .notes:focus-visible, .add-input:focus-visible, .due-field input:focus-visible { outline: none; }
+
+/* ---- Bottom-right: profile and settings ---- */
+:root { --spring: cubic-bezier(0.34, 1.56, 0.64, 1); --tuck: cubic-bezier(0.55, 0, 0.75, 0.2); }
+.status { align-items: flex-end; }
+.round-btn {
+  width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--divider); background: rgba(255,255,255,0.9);
+  backdrop-filter: blur(4px); display: grid; place-items: center; cursor: pointer; padding: 0; color: #5E5448;
+  box-shadow: 0 2px 10px rgba(70,50,30,0.06); transition: transform 200ms var(--spring), box-shadow 200ms ease;
+}
+.round-btn:hover { transform: scale(1.06); box-shadow: 0 4px 14px rgba(70,50,30,0.1); }
+.round-btn:active { transform: scale(0.96); }
+.status .round-btn { border-radius: 50%; padding: 0; }
+
+/* Gear: rotates and fades into an ×, and back. */
+.settings { position: relative; display: flex; align-items: center; }
+.gear .ico { grid-area: 1 / 1; display: grid; place-items: center; transition: transform 420ms var(--spring), opacity 260ms ease; }
+.gear .ico-x { opacity: 0; transform: rotate(-120deg) scale(0.6); }
+.settings.open .gear .ico-gear { opacity: 0; transform: rotate(180deg) scale(0.6); }
+.settings.open .gear .ico-x { opacity: 1; transform: none; }
+
+/* The switches spring out of the gear one after another, and tuck back in. */
+.settings-items { position: absolute; right: 46px; display: flex; flex-direction: row-reverse; gap: 8px; pointer-events: none; }
+.settings-items button {
+  white-space: nowrap; opacity: 0; transform: translateX(calc(40px + var(--i) * 70px)) scale(0.4);
+  transition: transform 260ms var(--tuck), opacity 200ms ease;
+  transition-delay: calc((2 - var(--i)) * 40ms);
+}
+.settings.open .settings-items { pointer-events: auto; }
+.settings.open .settings-items button {
+  opacity: 1; transform: none;
+  transition: transform 520ms var(--spring), opacity 220ms ease;
+  transition-delay: calc(var(--i) * 70ms);
+}
+
+/* Profile: initials; the card bounces and scales out of the circle. */
+.profile { position: relative; }
+.avatar { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; color: var(--clay-deep); background: var(--accent-soft); border-color: #E7D3BF; }
+.profile-card {
+  position: absolute; right: 0; bottom: 48px; width: 272px; padding: 16px; border-radius: 16px;
+  background: #fff; box-shadow: 0 14px 44px rgba(70,50,30,0.16); border: 1px solid var(--divider);
+  transform-origin: calc(100% - 19px) calc(100% + 29px);
+  opacity: 0; transform: scale(0.2); pointer-events: none; text-align: left; color: var(--ink);
+  transition: transform 240ms var(--tuck), opacity 180ms ease;
+}
+.profile.open .profile-card { opacity: 1; transform: none; pointer-events: auto; transition: transform 480ms var(--spring), opacity 200ms ease; }
+.profile.open > .avatar { animation: boop 420ms var(--spring); }
+@keyframes boop { 0% { transform: scale(1); } 35% { transform: scale(0.88); } 100% { transform: scale(1); } }
+.app-name { font-size: 15px; font-weight: 600; margin-bottom: 12px; }
+.who { display: flex; align-items: center; gap: 10px; padding: 10px 0 14px; border-bottom: 1px solid var(--rule); margin-bottom: 12px; }
+.avatar.small { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; flex-shrink: 0; border: 1px solid #E7D3BF; }
+.who-name { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon-btn { border: 0; background: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--quiet); cursor: pointer; }
+.icon-btn:hover { background: var(--bg); color: var(--ink); }
+.theme-label { font-size: 12px; font-weight: 500; color: #5E5448; margin: 0 0 8px; }
+.washes { display: flex; gap: 8px; margin-bottom: 14px; }
+.wash { width: 30px; height: 30px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.1); cursor: pointer; padding: 0; transition: transform 200ms var(--spring), box-shadow 200ms ease; }
+.wash:hover { transform: scale(1.1); }
+.wash.on { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--accent); }
+.fonts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.font-opt { border: 1px solid var(--divider); background: #fff; border-radius: 10px; padding: 8px 4px 7px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: border-color 200ms ease, background 200ms ease; }
+.font-opt:hover { background: var(--bg); }
+.font-opt.on { border-color: var(--accent); background: var(--accent-soft); }
+.font-opt .aa { font-size: 20px; line-height: 1.1; }
+.font-opt .fname { font-size: 11px; color: var(--quiet); }
+
+@media (max-width: 760px) {
+  .status .round-btn, .status .settings-items button { display: inline-flex; }
+  .status .round-btn { display: grid; }
+  .settings-items { flex-direction: column-reverse; right: auto; bottom: 46px; align-items: flex-end; }
+  .settings-items button { transform: translateY(calc(40px + var(--i) * 40px)) scale(0.4); }
+}
+.status .profile-card button { border-radius: 10px; padding: 0; background: #fff; backdrop-filter: none; }
+.status .font-opt { padding: 8px 4px 7px; }
+.status .font-opt.on { background: var(--accent-soft); }
+.status .profile-card .wash { border-radius: 50%; background-clip: padding-box; }
+.status .icon-btn { background: none; border: 0; border-radius: 8px; }
+.status .icon-btn:hover { background: var(--bg); }

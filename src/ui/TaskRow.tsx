@@ -42,6 +42,8 @@ export interface RowActions {
   onStartEdit(id: string): void;
   onCommit(id: string, title: string): void;
   onCancel(id: string): void;
+  /** Save (or drop an empty new task) without changing what's being edited. */
+  onSaveQuiet(id: string, title: string): void;
   /** Save, then start a new task right below this one. */
   onCommitAndNew(id: string, title: string): void;
   /** The drop this row would accept for the current drag at `zone` (maybe a different zone), or null. */
@@ -223,12 +225,17 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
 function TitleInput({ node, actions }: { node: TaskNode; actions: RowActions }) {
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
+  const finishRef = useRef<(fn: () => void) => void>(() => {});
   useEffect(() => {
     const el = ref.current!;
     el.focus();
     el.setSelectionRange(el.value.length, el.value.length);
-  }, []);
+    // Closed without Enter, Escape or a blur (another new task took over): save what was
+    // typed, or drop the task if it's still empty, so no blank tasks are left behind.
+    return () => finishRef.current(() => actions.onSaveQuiet(node.id, el.value));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const finish = (fn: () => void) => { if (!done.current) { done.current = true; fn(); } };
+  finishRef.current = finish;
 
   return (
     <input

@@ -31,7 +31,8 @@ and plan with Today and This Week.
 | Start typing anywhere | Add a task: nested beneath the selected task, or at the bottom of the last list you clicked |
 | Pull down over a task (two fingers on a trackpad). In a scrolled list, rest the pointer on the task for a moment first. | Add a new task right above it, at the same level |
 | cmd+N or cmd+Enter | Add a task nested beneath the selected one |
-| Sound button | Turn the little sound effects on or off |
+| Gear (bottom right) | Shortcuts, Sound on or off, Less motion |
+| Your initials (bottom right) | Your name and sign out, plus a background colour and a typeface |
 | Double-click a title | Rename it. Enter saves, Escape cancels. |
 | Click a parent | Open it (and close the one that was open) |
 | Click a list's name | Bring that list to the centre |
