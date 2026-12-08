@@ -1,3 +1,4 @@
+import type React from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { play } from './sound';
 import type { ListGroup } from '../core/lists';
@@ -22,6 +23,8 @@ interface Props {
   /** Centre stage for one task's nested tasks: go up to its parent. */
   onUp?(): void;
   upLabel?: string;
+  /** Shown under the title, e.g. a centre-stage task's details. */
+  headExtra?: React.ReactNode;
   /** Extra class, e.g. for the centre-stage task view. */
   extraClass?: string;
   /** No pulling to add while a new task is being typed. */
@@ -190,6 +193,7 @@ export function Column(p: Props) {
             <span className="left">{left ? `${left} to do` : all.length ? 'All done' : ''}</span>
           </button>
         </h2>
+        {p.headExtra}
         <div className="progress" role="progressbar" aria-valuenow={p.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.name} complete`}>
           <div style={{ width: `${p.progress}%` }} />
         </div>

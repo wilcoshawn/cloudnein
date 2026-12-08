@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildTree, completion, openOnly, type TaskNode } from './core/tasks';
+import { buildTree, completion, formatDue, openOnly, type TaskNode } from './core/tasks';
 import { demoDeepParents, demoExtras, demoTasks } from './core/demo';
-import { familyOf } from './core/extras';
+import { familyOf, linkLabel, linksIn } from './core/extras';
+import { CalendarIcon } from './ui/icons';
 import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
 import { useExtras } from './data/useExtras';
 import type { InfoActions } from './ui/InfoPanel';
@@ -313,6 +314,7 @@ export function App() {
   };
 
   const ex = useExtras(extrasStore, setListError);
+  useEffect(() => { if (zoomId) ex.loadImages(zoomId); }, [zoomId]); // eslint-disable-line react-hooks/exhaustive-deps
   const info: InfoActions = {
     extras: (id) => ex.extras[id] ?? {},
     familyOf: (id) => familyOf(id, (x) => nodeById.get(x)?.parentId, ex.extras),
@@ -562,6 +564,29 @@ export function App() {
   /** The zoomed task's nested tasks, shown from their own level. */
   const rebase = (n: TaskNode, by: number): TaskNode => ({ ...n, depth: n.depth - by, children: n.children.map((c) => rebase(c, by)) });
   const zoomTasks = zoomNode ? zoomNode.children.map((c) => rebase(c, c.depth)) : [];
+  const zx = zoomNode ? ex.extras[zoomNode.id] ?? {} : {};
+  const zLinks = zoomNode ? [...new Set([...(zx.links ?? []).map((l) => l.url), ...linksIn(zoomNode.notes)])] : [];
+  const zoomHead = zoomNode && (zoomNode.notes || zoomNode.displayDue || zLinks.length > 0 || (zx.images ?? []).length > 0) ? (
+    <div className="zoom-meta">
+      {zoomNode.notes && <p className="zoom-notes">{zoomNode.notes}</p>}
+      {(zoomNode.displayDue || zLinks.length > 0) && (
+        <div className="zoom-chips">
+          {zoomNode.displayDue && <span className="due"><CalendarIcon />{formatDue(zoomNode.displayDue)}</span>}
+          {zLinks.map((u) => {
+            const saved = (zx.links ?? []).find((l) => l.url === u);
+            return <a key={u} className="zoom-link" href={u} target="_blank" rel="noopener noreferrer">{saved?.label || linkLabel(u)}</a>;
+          })}
+        </div>
+      )}
+      {(zx.images ?? []).length > 0 && (
+        <div className="zoom-images">
+          {(zx.images ?? []).map((img) => ex.urls[img.path]
+            ? <a key={img.path} href={ex.urls[img.path]} target="_blank" rel="noopener noreferrer"><img src={ex.urls[img.path]} alt={img.name} /></a>
+            : <div key={img.path} className="thumb-wait" aria-label={`Loading ${img.name}`} />)}
+        </div>
+      )}
+    </div>
+  ) : undefined;
   const zoomParent = zoomNode?.parentId ? nodeById.get(zoomNode.parentId) : undefined;
 
   return (
@@ -570,7 +595,7 @@ export function App() {
         <>
           <div className="zoom-backdrop" onPointerDown={closeZoom} aria-hidden="true" />
           <Column key={`zoom-${zoomNode.id}`} name={zoomNode.title} groups={[{ key: 'zoom', tasks: zoomTasks }]}
-            progress={zoomNode.percent ?? 0} slot={1} focused blurred={false} extraClass="zoom"
+            progress={zoomNode.percent ?? 0} slot={1} focused blurred={false} extraClass="zoom" headExtra={zoomHead}
             onHeaderClick={closeZoom}
             onUp={zoomParent ? () => { play('open'); setZoomId(zoomParent.id); } : undefined}
             upLabel={zoomParent?.title}

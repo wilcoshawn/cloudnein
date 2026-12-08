@@ -510,3 +510,12 @@ html.reduce-motion .row:hover { transform: none; }
 html.reduce-motion .column.zoom, html.reduce-motion .zoom-backdrop { animation: none; }
 .column.zoom .col-head { height: auto; min-height: 76px; display: flex; flex-direction: column; justify-content: flex-end; }
 .column.zoom .up-crumb { align-self: flex-start; }
+.column.zoom .col-head { gap: 8px; padding-top: 18px; }
+.zoom-meta { display: flex; flex-direction: column; gap: 8px; max-height: 32vh; overflow-y: auto; }
+.zoom-notes { margin: 0; font-size: 13.5px; line-height: 1.5; color: #6f5f50; white-space: pre-wrap; }
+.zoom-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+.zoom-chips .due { display: inline-flex; align-items: center; gap: 4px; color: #8a7764; padding: 3px 8px; border-radius: 999px; background: rgba(192,138,91,.10); }
+.zoom-link { color: #C08A5B; text-decoration: none; padding: 3px 9px; border-radius: 999px; background: rgba(192,138,91,.10); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zoom-link:hover { background: rgba(192,138,91,.2); }
+.zoom-images { display: flex; gap: 8px; overflow-x: auto; }
+.zoom-images img, .zoom-images .thumb-wait { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; display: block; }
