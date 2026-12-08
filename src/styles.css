@@ -227,3 +227,11 @@ button { font: inherit; color: inherit; }
 html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
 html.reduce-motion .row:hover { transform: none; }
 .status { pointer-events: none; } .status > * { pointer-events: auto; }
+
+/* A swiped-away row slides off, then the list closes up smoothly. */
+.swipe-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 280ms var(--ease) 240ms, opacity 200ms ease 240ms; }
+.swipe-wrap > .row, .swipe-wrap > .swipe-under { grid-row: 1; grid-column: 1; }
+.swipe-wrap.removing { overflow: hidden; }
+.swipe-wrap.removing { grid-template-rows: 0fr; opacity: 0; }
+.swipe-wrap.removing > .row { min-height: 0; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; transition: transform 240ms var(--ease), min-height 280ms var(--ease) 240ms, padding 280ms var(--ease) 240ms; }
+.swipe-under { pointer-events: none; }

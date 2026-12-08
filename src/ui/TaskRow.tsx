@@ -79,9 +79,9 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
 
   return (
     <>
-      <div className={`swipe-wrap${dx ? ' swiping' : ''}`}>
+      <div className={`swipe-wrap${dx ? ' swiping' : ''}${swipe.removing ? ' removing' : ''}`} onWheel={swipe.onWheel}>
       {dx !== 0 && (
-        <div className={`swipe-under ${dx > 0 ? 'right' : 'left'}${Math.abs(dx) >= SWIPE_AT ? ' armed' : ''}`} aria-hidden="true">
+        <div className={`swipe-under ${dx > 0 ? 'right' : 'left'}${(dx > 0 ? dx >= SWIPE_AT : swipe.deleteArmed(dx)) ? ' armed' : ''}`} aria-hidden="true">
           {dx > 0 ? <><CheckIcon /><span>{node.done ? 'Not done' : 'Done'}</span></> : <><span>Delete</span><TrashIcon /></>}
         </div>
       )}

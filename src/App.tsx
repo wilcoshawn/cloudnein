@@ -6,6 +6,7 @@ import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
 import { useExtras } from './data/useExtras';
 import type { InfoActions } from './ui/InfoPanel';
 import { Shortcuts } from './ui/Shortcuts';
+import { playCheck } from './ui/sound';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
 import { DemoBackend, GoogleBackend } from './data/backend';
 import { localDeepStore, supabaseDeepStore } from './data/deepStore';
@@ -190,6 +191,7 @@ export function App() {
     tree.forEach(walk);
     const target = flat.find((n) => n.id === id);
     if (target && !target.done) {
+      playCheck();
       const ids: string[] = [];
       const collect = (n: TaskNode) => { ids.push(n.id); n.children.forEach(collect); };
       collect(target);
