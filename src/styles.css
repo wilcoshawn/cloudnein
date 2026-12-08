@@ -546,3 +546,7 @@ html.reduce-motion .column.zoom, html.reduce-motion .zoom-backdrop { animation: 
 
 /* Parent tasks (with nested tasks) read in bold. */
 .row[aria-expanded] .title { font-weight: 600; }
+
+/* Long task names wrap onto more lines instead of being cut off. */
+.title { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.4; }
+.row { padding-top: 8px; padding-bottom: 8px; }
