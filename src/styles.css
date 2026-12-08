@@ -519,3 +519,10 @@ html.reduce-motion .column.zoom, html.reduce-motion .zoom-backdrop { animation: 
 .zoom-link:hover { background: rgba(192,138,91,.2); }
 .zoom-images { display: flex; gap: 8px; overflow-x: auto; }
 .zoom-images img, .zoom-images .thumb-wait { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; display: block; }
+.zoom-meta { position: relative; padding-right: 30px; }
+.zoom-meta.editing { max-height: 52vh; }
+.zoom-meta.editing .info-panel { position: static; border: 0; padding-left: 0 !important; max-height: none; opacity: 1; transform: none; margin: 0; box-shadow: none; padding: 0; background: none; }
+.zoom-info { position: absolute; top: 0; right: 0; border: 0; background: none; padding: 3px; border-radius: 7px; cursor: pointer; color: #a8998a; display: inline-flex; transition: color .15s, background .15s; }
+.zoom-info:hover { color: #C08A5B; background: rgba(192,138,91,.12); }
+.zoom-info.on { color: #C08A5B; background: rgba(192,138,91,.16); }
+.zoom-notes.empty { color: #a8998a; font-style: italic; }

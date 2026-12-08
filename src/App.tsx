@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { buildTree, completion, formatDue, openOnly, type TaskNode } from './core/tasks';
 import { demoDeepParents, demoExtras, demoTasks } from './core/demo';
 import { familyOf, linkLabel, linksIn } from './core/extras';
-import { CalendarIcon } from './ui/icons';
+import { CalendarIcon, InfoIcon } from './ui/icons';
 import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
 import { useExtras } from './data/useExtras';
-import type { InfoActions } from './ui/InfoPanel';
+import { InfoPanel, type InfoActions } from './ui/InfoPanel';
 import { Shortcuts } from './ui/Shortcuts';
 import { Settings } from './ui/Settings';
 import { FONTS, Profile, WASHES, type Font, type Wash } from './ui/Profile';
@@ -58,6 +58,9 @@ export function App() {
   /** A task just added, for its entrance: tilting up at the top, or growing in between. */
   /** A locked parent whose nested tasks are on centre stage, as their own list. */
   const [zoomId, setZoomId] = useState<string | null>(null);
+  /** Editing the centre-stage task's details in its header. */
+  const [zoomEdit, setZoomEdit] = useState(false);
+  useEffect(() => setZoomEdit(false), [zoomId]);
   const [celebrating, setCelebrating] = useState<ColumnKey | null>(null);
   const lastTick = useRef(0);
   const [entering, setEntering] = useState<{ id: string; kind: 'tilt' | 'grow' } | null>(null);
@@ -566,8 +569,13 @@ export function App() {
   const zoomTasks = zoomNode ? zoomNode.children.map((c) => rebase(c, c.depth)) : [];
   const zx = zoomNode ? ex.extras[zoomNode.id] ?? {} : {};
   const zLinks = zoomNode ? [...new Set([...(zx.links ?? []).map((l) => l.url), ...linksIn(zoomNode.notes)])] : [];
-  const zoomHead = zoomNode && (zoomNode.notes || zoomNode.displayDue || zLinks.length > 0 || (zx.images ?? []).length > 0) ? (
-    <div className="zoom-meta">
+  const hasMeta = !!zoomNode && !!(zoomNode.notes || zoomNode.displayDue || zLinks.length > 0 || (zx.images ?? []).length > 0);
+  const zoomHead = zoomNode ? (
+    <div className={`zoom-meta${zoomEdit ? ' editing' : ''}`}>
+      <button className={`zoom-info${zoomEdit ? ' on' : ''}`} aria-pressed={zoomEdit}
+        aria-label={zoomEdit ? 'Done editing details' : 'Edit details'} title={zoomEdit ? 'Done' : 'Edit details'}
+        onClick={() => { play(zoomEdit ? 'close' : 'open'); setZoomEdit(!zoomEdit); }}><InfoIcon /></button>
+      {zoomEdit ? <InfoPanel node={zoomNode} open info={info} /> : !hasMeta ? <p className="zoom-notes empty">No details yet</p> : <>
       {zoomNode.notes && <p className="zoom-notes">{zoomNode.notes}</p>}
       {(zoomNode.displayDue || zLinks.length > 0) && (
         <div className="zoom-chips">
@@ -585,6 +593,7 @@ export function App() {
             : <div key={img.path} className="thumb-wait" aria-label={`Loading ${img.name}`} />)}
         </div>
       )}
+      </>}
     </div>
   ) : undefined;
   const zoomParent = zoomNode?.parentId ? nodeById.get(zoomNode.parentId) : undefined;
