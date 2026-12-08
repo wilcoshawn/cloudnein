@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { buildTree, planInsert, toggleChanges, type DeepParents, type InsertPlan, type RawTask } from '../core/tasks';
+import { buildTree, planInsert, planInsertChild, planInsertTop, toggleChanges, type DeepParents, type InsertPlan, type RawTask } from '../core/tasks';
 import { AuthExpiredError } from '../google/tasksApi';
 import { planMove, type DropZone } from '../core/move';
 import type { Backend } from './backend';
@@ -106,10 +106,12 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
   }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Adds an unnamed task right below `afterId` (same level), or at the end. Returns its id. */
-  const createDraft = useCallback((afterId?: string, initialTitle = '', due?: string): string | null => {
+  const createDraft = useCallback((afterId?: string, initialTitle = '', due?: string, where: 'after' | 'child' | 'top' = 'after'): string | null => {
     const cur = rawRef.current;
     if (!cur) return null;
-    const plan = planInsert(cur, deepRef.current, afterId);
+    const plan = where === 'top' ? planInsertTop(cur, deepRef.current)
+      : where === 'child' && afterId ? planInsertChild(cur, deepRef.current, afterId)
+      : planInsert(cur, deepRef.current, afterId);
     const id = `draft-${crypto.randomUUID()}`;
     drafts.current.set(id, plan);
     version.current++;

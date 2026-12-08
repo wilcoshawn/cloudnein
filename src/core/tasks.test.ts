@@ -152,3 +152,25 @@ describe('planInsert', () => {
     expect(pos > 'p' && pos < 'q').toBe(true);
   });
 });
+
+import { planInsertChild as pic, planInsertTop as pit } from './tasks';
+describe('insert beneath and at the top', () => {
+  const r = (id: string, position: string, parent?: string) => ({ id, title: id, position, parent, status: 'needsAction' as const });
+  const raw = [r('a', '00000001'), r('b', '00000002'), r('b1', '00000001', 'b'), r('b2', '00000002', 'b')];
+  it('beneath a top-level task: its first subtask', () => {
+    const p = pic(raw, {}, 'b');
+    const t = buildTree([...raw, r('n', p.position, p.googleParent)], {});
+    expect(t[1].children.map((c) => c.id)).toEqual(['n', 'b1', 'b2']);
+  });
+  it('beneath a subtask: nested one deeper, right after it in Google', () => {
+    const p = pic(raw, {}, 'b1');
+    expect(p).toMatchObject({ googleParent: 'b', previous: 'b1', deepParent: 'b1' });
+    const t = buildTree([...raw, r('n', p.position, p.googleParent)], { n: 'b1' });
+    expect(t[1].children[0].children.map((c) => c.id)).toEqual(['n']);
+  });
+  it('at the top: sorts before the first task', () => {
+    const p = pit(raw, {});
+    const t = buildTree([...raw, r('n', p.position)], {});
+    expect(t[0].id).toBe('n');
+  });
+});

@@ -28,8 +28,10 @@ and plan with Today and This Week.
 | Space / arrows / Tab / Shift+Tab / cmd+I / Esc | Tick, move around and open branches, nest, un-nest, open the info panel, clear the selection. The Shortcuts button lists them all. |
 | Less motion button | Calmer animations (also follows the Mac's Reduce motion setting) |
 | Click a checkbox | Tick a task. Ticking a parent ticks everything nested in it. |
-| Start typing anywhere | Add a task at the bottom of the last list you clicked |
-| cmd+N or cmd+Enter | Add a task right below the selected one, at the same level |
+| Start typing anywhere | Add a task: nested beneath the selected task, or at the bottom of the last list you clicked |
+| Pull down over the tasks when a list is at its top (two fingers on a trackpad) | Add a task at the top of that list |
+| cmd+N or cmd+Enter | Add a task nested beneath the selected one |
+| Sound button | Turn the little sound effects on or off |
 | Double-click a title | Rename it. Enter saves, Escape cancels. |
 | Click a parent | Open it (and close the one that was open) |
 | Click a list's name | Bring that list to the centre |

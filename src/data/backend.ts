@@ -70,7 +70,8 @@ export class DemoBackend implements Backend {
     const prev = previous ? this.tasks.find((t) => t.id === previous) : undefined;
     const task: RawTask = {
       id: `demo-${++this.seq}`, title, parent, status: 'needsAction', ...(due && { due }),
-      position: prev ? prev.position + '5' : 'zzzz' + String(this.seq).padStart(6, '0'),
+      // Like Google: no "previous" means first among its siblings ('-' sorts before digits; later ones earlier).
+      position: prev ? prev.position + '5' : '-' + String(1e6 - this.seq).padStart(7, '0'),
     };
     this.tasks.push(task);
     return { ...task };

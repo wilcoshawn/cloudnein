@@ -7,7 +7,7 @@ import { useExtras } from './data/useExtras';
 import type { InfoActions } from './ui/InfoPanel';
 import { Shortcuts } from './ui/Shortcuts';
 import { Dialog, type DialogSpec } from './ui/Dialog';
-import { playCheck } from './ui/sound';
+import { play, playCheck } from './ui/sound';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
 import { DemoBackend, GoogleBackend } from './data/backend';
 import { localDeepStore, supabaseDeepStore } from './data/deepStore';
@@ -52,6 +52,8 @@ export function App() {
   /** The list typing adds to: the last one clicked. */
   const [activeList, setActiveList] = useState<ColumnKey>('master');
   const [listError, setListError] = useState<string | null>(null);
+  /** A task just added, for its entrance: tilting up at the top, or growing in between. */
+  const [entering, setEntering] = useState<{ id: string; kind: 'tilt' | 'grow' } | null>(null);
   const [fading, setFading] = useState<ReadonlyMap<string, 'shown' | 'leaving'>>(new Map());
 
   const [session, setSession] = useState<Session | null>(null);
@@ -161,6 +163,7 @@ export function App() {
     clearTimeout(p.timer);
     setPendingDelete(null);
     setSelectedId(p.id);
+    play('undo');
   };
   // Leaving the page finishes a waiting delete rather than losing it.
   useEffect(() => {
@@ -191,6 +194,7 @@ export function App() {
     const walk = (n: TaskNode) => { flat.push(n); n.children.forEach(walk); };
     tree.forEach(walk);
     const target = flat.find((n) => n.id === id);
+    if (target?.done) play('uncheck');
     if (target && !target.done) {
       playCheck();
       const ids: string[] = [];
@@ -205,20 +209,25 @@ export function App() {
    * end. In Today or This Week it also joins that list (unless it sits inside a
    * parent already in the list, which brings it along).
    */
-  const startNew = (list: ColumnKey, afterId?: string, initial = '') => {
+  const startNew = (list: ColumnKey, afterId?: string, initial = '', where: 'after' | 'child' | 'top' = 'after') => {
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     // New tasks in Today are due today; in This Week, due this Sunday.
     const p = periods(new Date());
     const due = list === 'today' ? p.today : list === 'week' ? p.weekEnd : undefined;
-    const id = store.createDraft(afterId, initial, due);
+    const id = store.createDraft(afterId, initial, due, where);
     if (!id) return;
-    if (view && (!afterId || view.roots.has(afterId))) {
+    // A child is brought along by its parent; anything else joins the list itself.
+    if (view && where !== 'child' && (!afterId || where === 'top' || view.roots.has(afterId))) {
       lists.add(id, list as ListKey); // shows it while typing; saved once Google gives it an id
       store.whenCreated(id, (real) => lists.add(real, list as ListKey));
     }
+    setEntering({ id, kind: where === 'top' ? 'tilt' : 'grow' });
+    window.setTimeout(() => setEntering((e) => (e?.id === id ? null : e)), 650);
+    play(where === 'top' ? 'addTop' : 'add');
     setSelectedId(id);
     setEditingKey(`${list}:${id}`);
   };
+
 
   const editingId = editingKey?.slice(editingKey.indexOf(':') + 1);
   const baseActions = {
@@ -274,14 +283,16 @@ export function App() {
     onAddImages: (id, files) => { ex.addImages(id, files); },
     onRemoveImage: ex.removeImage,
     onAddComment: (id, text) => ex.update(id, (e) => ({ ...e, comments: [...(e.comments ?? []), { id: crypto.randomUUID(), text, at: new Date().toISOString() }] })),
-    onLock: (id, locked) => ex.update(id, (e) => ({ ...e, locked })),
+    onLock: (id, locked) => (play(locked ? 'lock' : 'unlock'), ex.update(id, (e) => ({ ...e, locked }))),
     onRemoveComment: (id, cid) => ex.update(id, (e) => ({ ...e, comments: (e.comments ?? []).filter((c) => c.id !== cid) })),
   };
 
-  const [dialog, setDialog] = useState<DialogSpec | null>(null);
+  const [dialog, setDialogState] = useState<DialogSpec | null>(null);
+  const setDialog = (d: DialogSpec | null) => { if (d) play('alert'); setDialogState(d); };
   const [removingId, setRemovingId] = useState<string>();
   /** Slides the row away, lets the list close up, then deletes (with Undo). */
   const startRemove = (id: string) => {
+    play('delete');
     setRemovingId(id);
     window.setTimeout(() => { deleteTask(id); setRemovingId(undefined); }, lessMotion ? 0 : 520);
   };
@@ -298,7 +309,7 @@ export function App() {
         title: `“${locked.title}” is locked`,
         body: locked.id === id ? 'Unlock it if you want to delete it.' : `It’s inside “${n.title}”. Unlock it if you want to delete this task.`,
         confirm: 'Unlock', cancel: 'Keep locked',
-        action: () => ex.update(locked.id, (e) => ({ ...e, locked: false })),
+        action: () => { play('unlock'); ex.update(locked.id, (e) => ({ ...e, locked: false })); },
       });
       return;
     }
@@ -320,7 +331,8 @@ export function App() {
     return {
       info,
       dropFor: (target, zone) => (dropPlan(list, target, zone) ? zone : null),
-      onDropOn: (target, zone) => dropPlan(list, target, zone)?.(),
+      onDropOn: (target, zone) => { const go = dropPlan(list, target, zone); if (go) { play(zone === 'inside' ? 'nest' : 'drop'); go(); } },
+      enteringId: entering?.id, enteringKind: entering?.kind,
       ...baseActions,
       onDelete: requestDelete,
       removingId,
@@ -347,6 +359,11 @@ export function App() {
     try { localStorage.setItem('cloudnein.lessMotion', lessMotion ? '1' : '0'); } catch { /* blocked */ }
   }, [lessMotion]);
   const [showKeys, setShowKeys] = useState(false);
+  const [soundOn, setSoundOn] = useState(() => localStorage.getItem('cloudnein.sound') !== '0');
+  useEffect(() => {
+    document.documentElement.classList.toggle('mute', !soundOn);
+    try { localStorage.setItem('cloudnein.sound', soundOn ? '1' : '0'); } catch { /* blocked */ }
+  }, [soundOn]);
 
   /** Rows the user can see in the active list, top to bottom. */
   const visibleRows = () => {
@@ -383,7 +400,7 @@ export function App() {
 
       if (mod && (e.key.toLowerCase() === 'n' || e.key === 'Enter')) {
         e.preventDefault();
-        startNew(activeList, sel);
+        startNew(activeList, sel, '', sel ? 'child' : 'after');
       } else if (mod && e.key.toLowerCase() === 'i') {
         if (!row) return;
         e.preventDefault();
@@ -412,9 +429,9 @@ export function App() {
       } else if (e.key === 'Escape') {
         setSelectedId(undefined);
       } else if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ') {
-        // Typing anywhere starts a new task at the bottom of the active list.
+        // Typing starts a new task: beneath the selected one, or at the bottom of the list.
         e.preventDefault();
-        startNew(activeList, undefined, e.key);
+        startNew(activeList, sel, e.key, sel ? 'child' : 'after');
       }
     };
     window.addEventListener('keydown', onKey);
@@ -447,7 +464,8 @@ export function App() {
     slot: slots[i],
     focused: focus === i,
     blurred: focus !== null && focus !== i,
-    onHeaderClick: () => setFocus((f) => (f === i ? null : i)),
+    onHeaderClick: () => { play(focus === i ? 'unfocus' : 'focus'); setFocus((f) => (f === i ? null : i)); },
+    onNewTop: () => startNew(KEYS[i], undefined, '', 'top'),
     actions: actionsFor(KEYS[i]),
     revealId: editingKey?.startsWith(`${KEYS[i]}:`) ? editingId : undefined,
     onNewTask: () => startNew(KEYS[i]),
@@ -458,9 +476,9 @@ export function App() {
   return (
     <main className="board">
       <Column name={LISTS[0]} groups={lists.today.groups} progress={lists.today.progress} {...col(0)}
-        onDropTask={(id) => lists.add(id, 'today')} />
+        onDropTask={(id) => { play('drop'); lists.add(id, 'today'); }} />
       <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)}
-        onDropTask={(id) => lists.add(id, 'week')} />
+        onDropTask={(id) => { play('drop'); lists.add(id, 'week'); }} />
       <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
         emptyText={store.raw ? undefined : 'Loading…'} />
       <nav className="tabs" aria-label="Lists">
@@ -481,6 +499,7 @@ export function App() {
         {store.error && <button className="error" onClick={store.clearError}>{store.error}</button>}
         {listError && <button className="error" onClick={() => setListError(null)}>{listError}</button>}
         <button onClick={() => setShowKeys((v) => !v)} aria-pressed={showKeys}>Shortcuts</button>
+        <button onClick={() => setSoundOn((v) => !v)} aria-pressed={soundOn}>Sound</button>
         <button onClick={() => setLessMotion((v) => !v)} aria-pressed={lessMotion} title="Calmer: fewer animations">Less motion</button>
         {MODE === 'browser' && token && <button onClick={() => { signOut(token); setToken(null); }}>Sign out</button>}
         {MODE === 'cloud' && session && <button onClick={() => supabase!.auth.signOut()}>Sign out</button>}

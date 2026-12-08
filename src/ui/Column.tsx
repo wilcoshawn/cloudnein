@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { play } from './sound';
 import type { ListGroup } from '../core/lists';
 import { indexTree, toggleOpen, type TaskNode } from '../core/tasks';
 import { BranchIcon, PlusIcon } from './icons';
@@ -24,7 +25,12 @@ interface Props {
   onActivate(): void;
   /** The list shown on a phone, where only one fits. */
   current?: boolean;
+  /** Adds a task at the top of the list (pulling down over the tasks). */
+  onNewTop?(): void;
 }
+
+/** How far (px of trackpad travel) to pull down at the top of a list to add a task. */
+const PULL_AT = 80;
 
 /** Open tasks still to do, as the list shows them (a parent counts once). */
 const remaining = (nodes: TaskNode[]) => nodes.filter((t) => !t.done).length;
@@ -33,6 +39,32 @@ export function Column(p: Props) {
   const [openPath, setOpenPath] = useState<string[]>([]);
   const [infoId, setInfoId] = useState<string>();
   const [dragOver, setDragOver] = useState(false);
+  const [pull, setPull] = useState(0);
+  const pullRef = useRef({ total: 0, timer: 0, quietUntil: 0 });
+  /**
+   * Pull to add: with the list already at its top, pulling further down over
+   * the tasks (two fingers moving down) reveals a new task at the top.
+   */
+  const onWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const r = pullRef.current;
+    const body = e.currentTarget;
+    if (!p.onNewTop || Date.now() < r.quietUntil) return;
+    if (e.deltaY >= 0 || body.scrollTop > 0 || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      if (r.total) { r.total = 0; setPull(0); }
+      return;
+    }
+    if (!(e.target as HTMLElement).closest('.row')) return;
+    r.total = Math.min(PULL_AT, r.total - e.deltaY);
+    setPull(r.total);
+    window.clearTimeout(r.timer);
+    if (r.total >= PULL_AT) {
+      r.total = 0; setPull(0);
+      r.quietUntil = Date.now() + 700; // ignore the rest of the gesture's momentum
+      p.onNewTop();
+      return;
+    }
+    r.timer = window.setTimeout(() => { r.total = 0; setPull(0); }, 160);
+  };
   const all = useMemo(() => p.groups.flatMap((g) => g.tasks), [p.groups]);
   const left = useMemo(() => remaining(all), [all]);
   const { ancestorsOf } = useMemo(() => indexTree(all), [all]);
@@ -93,13 +125,16 @@ export function Column(p: Props) {
           <div style={{ width: `${p.progress}%` }} />
         </div>
       </header>
-      <div className="col-body" role="tree" aria-label={`${p.name} tasks`}>
+      <div className="col-body" role="tree" aria-label={`${p.name} tasks`} onWheel={onWheel}>
+        <div className={`pull-hint${pull >= PULL_AT * 0.75 ? ' ready' : ''}`} style={{ height: pull * 0.65 }} aria-hidden="true">
+          <span>Pull to add a task</span>
+        </div>
         {p.groups.map((g) => (
           <div key={g.key} className="group">
             {g.label && <div className="cluster-label"><BranchIcon /><span>{g.label}</span></div>}
             {g.tasks.map((t) => (
               <TaskRow key={t.id} node={t} openPath={openPath} infoId={infoId}
-                onInfoClick={(n) => setInfoId((cur) => (cur === n.id ? undefined : n.id))} actions={actions} />
+                onInfoClick={(n) => { play(infoId === n.id ? 'close' : 'open'); setInfoId((cur) => (cur === n.id ? undefined : n.id)); }} actions={actions} />
             ))}
           </div>
         ))}

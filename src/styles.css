@@ -320,3 +320,24 @@ html.reduce-motion .row:hover { transform: none; }
 .column.focused { transform: scale(1.05); z-index: 2; background: #FBF9F6; box-shadow: 0 0 60px rgba(70,50,30,0.10); }
 .column.blurred { filter: blur(3px) brightness(0.86); opacity: 0.7; }
 @media (max-width: 760px) { .column.focused { transform: none; box-shadow: none; } }
+
+/* Completed tasks leaving Master: fade, then the list closes up. */
+.swipe-wrap:has(> .row.leaving) { grid-template-rows: 0fr; overflow: hidden; transition: grid-template-rows 320ms var(--ease) 200ms, opacity 300ms ease; }
+.swipe-wrap:has(> .row.leaving) > .row { min-height: 0; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; transition: min-height 320ms var(--ease) 200ms, padding 320ms var(--ease) 200ms; }
+
+/* New task at the top: tilts up into place, hinged at its bottom edge, over 0.5s. */
+.swipe-wrap.enter-tilt { perspective: 700px; animation: open-row 500ms var(--ease) both; }
+.swipe-wrap.enter-tilt > .row { transform-origin: 50% 100%; animation: tilt-up 500ms var(--ease) both; }
+@keyframes tilt-up { from { transform: rotateX(-88deg); opacity: 0.2; min-height: 0; padding-top: 0; padding-bottom: 0; } 60% { opacity: 1; } to { transform: rotateX(0); opacity: 1; min-height: var(--row); } }
+
+/* New task between others: scales up while the tasks beneath slide down. */
+.swipe-wrap.enter-grow { animation: open-row 380ms var(--ease) both; }
+.swipe-wrap.enter-grow > .row { animation: scale-in 380ms var(--ease) both; }
+@keyframes scale-in { from { transform: scale(0.7); opacity: 0; min-height: 0; padding-top: 0; padding-bottom: 0; } to { transform: scale(1); opacity: 1; min-height: var(--row); } }
+@keyframes open-row { from { grid-template-rows: 0fr; } to { grid-template-rows: 1fr; } }
+.swipe-wrap.enter-tilt, .swipe-wrap.enter-grow { overflow: hidden; }
+
+/* Pull to add */
+.pull-hint { flex-shrink: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--clay-deep); font-size: 12px; transition: height 160ms ease, background 200ms ease; }
+.pull-hint[style*="height: 0px"] { transition: height 240ms var(--ease); }
+.pull-hint.ready { background: #EFD9C3; }

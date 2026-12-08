@@ -4,6 +4,7 @@ import { formatDue, type TaskNode } from '../core/tasks';
 import { shade } from '../core/extras';
 import { InfoPanel, type InfoActions } from './InfoPanel';
 import { SWIPE_AT, useSwipe } from './useSwipe';
+import { play } from './sound';
 import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, KeyIcon, TrashIcon } from './icons';
 
 /** Drag data type for a task id. */
@@ -51,6 +52,9 @@ export interface RowActions {
   onDelete(id: string): void;
   /** The task sliding away after a delete. */
   removingId?: string;
+  /** A task just added, and how it enters. */
+  enteringId?: string;
+  enteringKind?: 'tilt' | 'grow';
 }
 
 interface Props {
@@ -76,6 +80,11 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const removing = actions.removingId === node.id;
   const dx = removing ? 0 : swipe.dx;
   const locked = !!actions.info.extras(node.id).locked;
+  const entering = actions.enteringId === node.id ? actions.enteringKind : undefined;
+  // A tick when a swipe has gone far enough to act.
+  const armed = dx > 0 ? dx >= SWIPE_AT : dx < 0 && swipe.deleteArmed(dx);
+  const wasArmed = useRef(false);
+  useEffect(() => { if (armed && !wasArmed.current) play('arm'); wasArmed.current = armed; }, [armed]);
   const [panelMounted, setPanelMounted] = useState(false);
   useEffect(() => { if (showInfo) setPanelMounted(true); }, [showInfo]);
   const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving', hint && `drop-${hint}`]
@@ -83,7 +92,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
 
   return (
     <>
-      <div className={`swipe-wrap${dx ? ' swiping' : ''}${removing ? ' removing' : ''}`} onWheel={swipe.onWheel}>
+      <div className={`swipe-wrap${dx ? ' swiping' : ''}${removing ? ' removing' : ''}${entering ? ` enter-${entering}` : ''}`} onWheel={swipe.onWheel}>
       {dx !== 0 && (
         <div className={`swipe-under ${dx > 0 ? 'right' : 'left'}${(dx > 0 ? dx >= SWIPE_AT : swipe.deleteArmed(dx)) ? ' armed' : ''}`} aria-hidden="true">
           {dx > 0 ? <><CheckIcon /><span>{node.done ? 'Not done' : 'Done'}</span></> : <><span>Delete</span><TrashIcon /></>}
@@ -110,6 +119,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
           e.dataTransfer.setData('text/plain', `${DRAG_PREFIX}${node.id}`);
           e.dataTransfer.effectAllowed = 'copyMove';
           currentDrag = { list: actions.listKey, id: node.id };
+          play('pickup');
           e.currentTarget.classList.add('dragging');
         }}
         onDragEnd={(e) => { currentDrag = null; e.currentTarget.classList.remove('dragging'); }}

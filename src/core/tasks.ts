@@ -188,6 +188,26 @@ export function planInsert(raw: RawTask[], deep: DeepParents, afterId?: string):
   return { googleParent: anc[0], previous: afterId, deepParent: after.parentId, position };
 }
 
+/** A new task at the very top of the list. */
+export function planInsertTop(_raw: RawTask[], _deep: DeepParents): InsertPlan {
+  // An empty position sorts before every other; Google puts a task with no "previous" first too.
+  return { position: '' };
+}
+
+/** A new task nested directly beneath `parentId`, as its first subtask. */
+export function planInsertChild(raw: RawTask[], deep: DeepParents, parentId: string): InsertPlan {
+  const roots = buildTree(raw, deep);
+  const { byId, ancestorsOf } = indexTree(roots);
+  const parent = byId.get(parentId);
+  const parentRaw = raw.find((t) => t.id === parentId);
+  if (!parent || !parentRaw) return planInsert(raw, deep);
+  const anc = ancestorsOf(parentId);
+  // Top-level parent: first Google subtask (an empty position sorts first).
+  if (anc.length === 0) return { googleParent: parentId, position: '' };
+  // Deeper: Google keeps it under the top-level task, right after its parent.
+  return { googleParent: anc[0], previous: parentId, deepParent: parentId, position: parentRaw.position + '5' };
+}
+
 /** "Dec 8", or "Dec 8, 2027" outside the current year. */
 export function formatDue(ymd: string, today = new Date()): string {
   const [y, m, d] = ymd.split('-').map(Number);
