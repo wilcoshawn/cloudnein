@@ -70,6 +70,8 @@ export function members(tree: TaskNode[], entries: ListEntry[], list: ListKey, n
 export interface ListGroup {
   /** Top-level parent's name for a cluster in This Week; undefined for loose tasks. */
   label?: string;
+  /** A section heading shown above the group, e.g. "Completed". */
+  heading?: string;
   key: string;
   tasks: TaskNode[];
 }

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { GearIcon, KeyboardIcon, SlowIcon, SpeakerIcon, XIcon } from './icons';
+import { GearIcon, KeyboardIcon, SlowIcon, DoneListIcon, SpeakerIcon, XIcon } from './icons';
 import { play } from './sound';
 
 interface Props {
   showKeys: boolean; onKeys(): void;
   soundOn: boolean; onSound(): void;
   lessMotion: boolean; onMotion(): void;
+  showDone: boolean; onShowDone(): void;
 }
 
 /** A gear that springs out the app's small switches as icons, and turns into an × to put them back. */
@@ -36,6 +37,7 @@ export function Settings(p: Props) {
         {item(0, 'Keyboard shortcuts', p.showKeys, p.onKeys, <KeyboardIcon />)}
         {item(1, p.soundOn ? 'Sound on' : 'Sound off', p.soundOn, p.onSound, <SpeakerIcon muted={!p.soundOn} />)}
         {item(2, 'Less motion', p.lessMotion, p.onMotion, <SlowIcon />)}
+        {item(3, p.showDone ? 'Hide completed tasks' : 'Show completed tasks in Master List', p.showDone, p.onShowDone, <DoneListIcon />)}
       </div>
       <button className="round-btn gear" onClick={() => set(!open)} aria-expanded={open} aria-label={open ? 'Close settings' : 'Settings'}>
         <span className="ico ico-gear"><GearIcon /></span>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { buildTree, completion, formatDue, openOnly, type TaskNode } from './core/tasks';
+import { buildTree, completedByParent, completion, formatDue, openOnly, type TaskNode } from './core/tasks';
 import { demoDeepParents, demoExtras, demoTasks } from './core/demo';
 import { familyOf, linkLabel, linksIn } from './core/extras';
 import { CalendarIcon, InfoIcon } from './ui/icons';
@@ -185,6 +185,18 @@ export function App() {
   const keep = useMemo(() => new Set(fading.keys()), [fading]);
   const leaving = useMemo(() => new Set([...fading].filter(([, s]) => s === 'leaving').map(([id]) => id)), [fading]);
   const master = useMemo(() => openOnly(tree, keep), [tree, keep]);
+  /** Settings: show completed tasks under the Master List, grouped by parent. */
+  const [showDone, setShowDone] = useState(() => localStorage.getItem('cloudnein.showDone') === '1');
+  useEffect(() => { try { localStorage.setItem('cloudnein.showDone', showDone ? '1' : '0'); } catch { /* blocked */ } }, [showDone]);
+  const masterGroups = useMemo(() => {
+    const open = [{ key: 'all', tasks: master }];
+    if (!showDone) return open;
+    const done = completedByParent(tree, keep).map((g, i) => ({
+      key: `done-${g.parent?.id ?? 'top'}`, label: g.parent?.title, tasks: g.tasks,
+      ...(i === 0 ? { heading: 'Completed' } : {}),
+    }));
+    return [...open, ...done];
+  }, [master, tree, keep, showDone]);
   const lists = useLists(tree, !!store.raw, listStore, setListError);
   // The last open task in a list was just ticked off: a little "all done" moment.
   const openCounts = {
@@ -621,7 +633,7 @@ export function App() {
         onDropTask={(id) => { play('drop'); lists.add(id, 'today'); }} />
       <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)} emptyPrompt="What's up next for this week?"
         onDropTask={(id) => { play('drop'); lists.add(id, 'week'); }} />
-      <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
+      <Column name={LISTS[MASTER]} groups={masterGroups} progress={masterProgress} {...col(MASTER)}
         emptyText={store.raw ? undefined : 'Loading…'} emptyPrompt={store.raw ? "Let's get started" : undefined} />
       <nav className="tabs" aria-label="Lists">
         {LISTS.map((name, i) => (
@@ -643,6 +655,7 @@ export function App() {
           showKeys={showKeys} onKeys={() => setShowKeys((v) => !v)}
           soundOn={soundOn} onSound={() => setSoundOn((v) => !v)}
           lessMotion={lessMotion} onMotion={() => setLessMotion((v) => !v)}
+          showDone={showDone} onShowDone={() => setShowDone((v) => !v)}
         />
         <Profile
           name={displayName}

@@ -79,3 +79,8 @@ export const ExpandIcon = () => (
 export const UpIcon = () => (
   <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" {...base}><path d="M12 19V5M6 11l6-6 6 6" /></svg>
 );
+export const DoneListIcon = () => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" {...base}>
+    <path d="M3 6.5l2 2 3.5-4M3 15.5l2 2 3.5-4M12 7h9M12 16h9" />
+  </svg>
+);

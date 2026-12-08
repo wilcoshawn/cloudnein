@@ -123,6 +123,24 @@ export function openOnly(nodes: TaskNode[], keep: ReadonlySet<string> = new Set(
 const hasKept = (n: TaskNode, keep: ReadonlySet<string>): boolean =>
   n.children.some((c) => keep.has(c.id) || hasKept(c, keep));
 
+/**
+ * Completed tasks grouped by the open task they sit in. A completed parent
+ * comes with everything inside it; completed top-level tasks share one group.
+ * Depths start at 0 inside each group. Ids in skip (still showing above) are left out.
+ */
+export function completedByParent(nodes: TaskNode[], skip: ReadonlySet<string> = new Set()): { parent?: TaskNode; tasks: TaskNode[] }[] {
+  const rebase = (n: TaskNode, by: number): TaskNode => ({ ...n, depth: n.depth - by, children: n.children.map((c) => rebase(c, by)) });
+  const loose: TaskNode[] = [];
+  const groups: { parent?: TaskNode; tasks: TaskNode[] }[] = [];
+  const walk = (list: TaskNode[], parent?: TaskNode) => {
+    const here = list.filter((n) => n.done && !skip.has(n.id)).map((n) => rebase(n, n.depth));
+    if (here.length) { if (parent) groups.push({ parent, tasks: here }); else loose.push(...here); }
+    for (const n of list) if (!(n.done && !skip.has(n.id))) walk(n.children, n);
+  };
+  walk(nodes);
+  return loose.length ? [{ tasks: loose }, ...groups] : groups;
+}
+
 export interface StatusChange { id: string; status: RawTask['status'] }
 
 /**

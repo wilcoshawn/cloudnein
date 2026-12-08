@@ -200,7 +200,8 @@ export function Column(p: Props) {
       </header>
       <div className="col-body" role="tree" aria-label={`${p.name} tasks`} ref={bodyRef}>
         {p.groups.map((g) => (
-          <div key={g.key} className="group">
+          <div key={g.key} className={`group${g.key.startsWith('done-') ? ' done-group' : ''}`}>
+            {g.heading && <div className="section-heading">{g.heading}</div>}
             {g.label && <div className="cluster-label"><BranchIcon /><span>{g.label}</span></div>}
             {g.tasks.map((t) => (
               <TaskRow key={t.id} node={t} openPath={openPath} infoId={infoId}

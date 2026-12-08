@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTree, formatDue, indexTree, openOnly, toggleOpen, type RawTask } from './tasks';
+import { buildTree, completedByParent, formatDue, indexTree, openOnly, toggleOpen, type RawTask, type TaskNode } from './tasks';
 
 const t = (id: string, extra: Partial<RawTask> = {}): RawTask => ({
   id, title: id, position: id, status: 'needsAction', ...extra,
@@ -192,5 +192,22 @@ describe('insert above a task', () => {
     const p = pib(raw, deep, 'c');
     expect(p).toMatchObject({ googleParent: 'b', previous: 'b1', deepParent: 'b1' });
     expect(shape(p)).toBe('a,b(b1(n,c),b2)');
+  });
+});
+
+describe('completedByParent', () => {
+  const n = (id: string, done: boolean, depth: number, children: TaskNode[] = []): TaskNode => ({ id, title: id, done, depth, children });
+  it('groups completed tasks under their open parent, with loose ones first', () => {
+    const tree = [
+      n('a', false, 0, [n('a1', true, 1, [n('a1x', true, 2)]), n('a2', false, 1, [n('a2x', true, 2)])]),
+      n('b', true, 0, [n('b1', true, 1)]),
+    ];
+    const g = completedByParent(tree);
+    expect(g.map((x) => [x.parent?.id, x.tasks.map((t) => t.id)])).toEqual([[undefined, ['b']], ['a', ['a1']], ['a2', ['a2x']]]);
+    expect(g[1].tasks[0].depth).toBe(0);
+    expect(g[1].tasks[0].children[0].depth).toBe(1);
+  });
+  it('leaves out tasks still shown above', () => {
+    expect(completedByParent([n('a', true, 0)], new Set(['a']))).toEqual([]);
   });
 });
