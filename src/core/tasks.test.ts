@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { buildTree, formatDue, indexTree, openOnly, toggleOpen, type RawTask } from './tasks';
+
+const t = (id: string, extra: Partial<RawTask> = {}): RawTask => ({
+  id, title: id, position: id, status: 'needsAction', ...extra,
+});
+
+describe('buildTree', () => {
+  it('nests by Google parent and sorts by position', () => {
+    const roots = buildTree([t('b'), t('a'), t('a2', { parent: 'a' }), t('a1', { parent: 'a' })]);
+    expect(roots.map((r) => r.id)).toEqual(['a', 'b']);
+    expect(roots[0].children.map((c) => c.id)).toEqual(['a1', 'a2']);
+    expect(roots[0].children[0].depth).toBe(1);
+  });
+
+  it('uses CloudNein deep parents over Google parents', () => {
+    const roots = buildTree(
+      [t('p'), t('c', { parent: 'p' }), t('g', { parent: 'p' })],
+      { g: 'c' },
+    );
+    expect(roots[0].children.map((c) => c.id)).toEqual(['c']);
+    expect(roots[0].children[0].children[0].id).toBe('g');
+    expect(roots[0].children[0].children[0].depth).toBe(2);
+  });
+
+  it('treats a missing parent as top level and ignores deleted tasks', () => {
+    const roots = buildTree([t('x', { parent: 'gone' }), t('d', { deleted: true })]);
+    expect(roots.map((r) => r.id)).toEqual(['x']);
+  });
+
+  it('breaks parent cycles instead of looping', () => {
+    const roots = buildTree([t('a'), t('b')], { a: 'b', b: 'a' });
+    expect(roots.length).toBeGreaterThan(0);
+  });
+});
+
+describe('percent complete', () => {
+  it('counts children one level down', () => {
+    const [p] = buildTree([t('p'), t('a', { parent: 'p', status: 'completed' }), t('b', { parent: 'p' }), t('c', { parent: 'p' })]);
+    expect(p.percent).toBe(33);
+  });
+
+  it('rolls a child parent up as its own share', () => {
+    // p has: done leaf (1), child parent q at 50% (0.5) -> 75%
+    const [p] = buildTree(
+      [t('p'), t('a', { parent: 'p', status: 'completed' }), t('q', { parent: 'p' }),
+        t('q1', { parent: 'p', status: 'completed' }), t('q2', { parent: 'p' })],
+      { q1: 'q', q2: 'q' },
+    );
+    expect(p.children.find((c) => c.id === 'q')!.percent).toBe(50);
+    expect(p.percent).toBe(75);
+  });
+
+  it('marks a parent done when every child is done', () => {
+    const [p] = buildTree([t('p'), t('a', { parent: 'p', status: 'completed' })]);
+    expect(p.done).toBe(true);
+    expect(p.percent).toBe(100);
+  });
+});
+
+describe('due dates', () => {
+  it('top-level parent shows the latest due date in its tree; children show their own', () => {
+    const [p] = buildTree(
+      [t('p', { due: '2026-12-01T00:00:00.000Z' }), t('a', { parent: 'p', due: '2026-12-20T00:00:00.000Z' }),
+        t('b', { parent: 'p', due: '2026-12-10T00:00:00.000Z' }), t('g', { parent: 'p', due: '2027-01-05T00:00:00.000Z' })],
+      { g: 'b' },
+    );
+    expect(p.displayDue).toBe('2027-01-05');
+    expect(p.children.find((c) => c.id === 'b')!.displayDue).toBe('2026-12-10');
+  });
+
+  it('formats dates, adding the year outside the current one', () => {
+    const now = new Date(2026, 11, 8);
+    expect(formatDue('2026-12-08', now)).toBe('Dec 8');
+    expect(formatDue('2027-01-05', now)).toBe('Jan 5, 2027');
+  });
+});
+
+describe('openOnly', () => {
+  it('drops done tasks but keeps their effect on percent', () => {
+    const roots = openOnly(buildTree([t('p'), t('a', { parent: 'p', status: 'completed' }), t('b', { parent: 'p' }), t('z', { status: 'completed' })]));
+    expect(roots.map((r) => r.id)).toEqual(['p']);
+    expect(roots[0].children.map((c) => c.id)).toEqual(['b']);
+    expect(roots[0].percent).toBe(50);
+  });
+});
+
+describe('toggleOpen', () => {
+  const roots = buildTree([t('a'), t('b'), t('a1', { parent: 'a' }), t('a2', { parent: 'a' }), t('x', { parent: 'a' })], { x: 'a1' });
+  const { ancestorsOf } = indexTree(roots);
+
+  it('opening another top-level parent closes the first', () => {
+    expect(toggleOpen(['a'], 'b', ancestorsOf)).toEqual(['b']);
+  });
+  it('opening a nested parent keeps its ancestors open', () => {
+    expect(toggleOpen(['a'], 'a1', ancestorsOf)).toEqual(['a', 'a1']);
+  });
+  it('closing a parent closes everything under it', () => {
+    expect(toggleOpen(['a', 'a1'], 'a', ancestorsOf)).toEqual([]);
+  });
+});
