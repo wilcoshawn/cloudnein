@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { addEntries, buildListView, carryOver, members, msUntilMidnight, periods, removeEntries, type ListEntry, type ListKey } from '../core/lists';
+import { addEntries, buildListView, carryOver, members, orderEntries, sortKeys, msUntilMidnight, periods, removeEntries, type ListEntry, type ListKey } from '../core/lists';
 import type { TaskNode } from '../core/tasks';
 import { mergeEntries, type ListStore } from './listStore';
 
@@ -35,9 +35,12 @@ export function useLists(tree: TaskNode[], treeLoaded: boolean, store: ListStore
 
   const write = useCallback((changes: ListEntry[]) => {
     if (!changes.length) return;
-    setEntries((cur) => mergeEntries(cur, changes));
-    // New tasks still being typed are only saved once Google gives them a real id.
-    const saved = changes.filter((e) => !e.taskId.startsWith('draft-'));
+    const merged = mergeEntries(entriesRef.current, changes);
+    entriesRef.current = merged;
+    setEntries(merged);
+    // Save the merged entries (so a re-add keeps its place). Drafts wait for a real id.
+    const keys = new Set(changes.map((e) => `${e.taskId}|${e.list}|${e.period}`));
+    const saved = merged.filter((e) => keys.has(`${e.taskId}|${e.list}|${e.period}`) && !e.taskId.startsWith('draft-'));
     if (saved.length) store.save(saved).catch(() => onError("That list change couldn't be saved. Please try again."));
   }, [store, onError]);
 
@@ -48,11 +51,14 @@ export function useLists(tree: TaskNode[], treeLoaded: boolean, store: ListStore
     write(carryOver(tree, entriesRef.current, now));
   }, [loaded, treeLoaded, day]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const today = useMemo(() => buildListView(tree, members(tree, entries, 'today', now), 'today'), [tree, entries, now]);
-  const week = useMemo(() => buildListView(tree, members(tree, entries, 'week', now), 'week'), [tree, entries, now]);
+  const today = useMemo(() => buildListView(tree, members(tree, entries, 'today', now), 'today', sortKeys(entries, 'today', now)), [tree, entries, now]);
+  const week = useMemo(() => buildListView(tree, members(tree, entries, 'week', now), 'week', sortKeys(entries, 'week', now)), [tree, entries, now]);
 
   const add = useCallback((taskId: string, list: ListKey) => write(addEntries(taskId, list, new Date())), [write]);
   const remove = useCallback((taskId: string, list: ListKey) => write(removeEntries(taskId, list, new Date())), [write]);
 
-  return { today, week, add, remove, loaded };
+  /** Saves a new order for one group of a list (its top-level tasks, in order). */
+  const reorder = useCallback((list: ListKey, ids: string[]) => write(orderEntries(ids, list, new Date())), [write]);
+
+  return { today, week, add, remove, reorder, loaded };
 }

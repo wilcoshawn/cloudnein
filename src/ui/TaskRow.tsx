@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { DropZone } from '../core/move';
 import { formatDue, type TaskNode } from '../core/tasks';
 import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon } from './icons';
 
@@ -6,6 +7,16 @@ import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon } from './icon
 export const DRAG_TYPE = 'application/x-cloudnein-task';
 /** Plain-text fallback for browsers that drop custom drag types. */
 export const DRAG_PREFIX = 'cloudnein-task:';
+
+/** The task being dragged and the list it came from (drag data can't be read until the drop). */
+export let currentDrag: { list: string; id: string } | null = null;
+
+/** Top quarter drops above, bottom quarter below, the middle nests inside. */
+const zoneAt = (e: React.DragEvent): DropZone => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const f = (e.clientY - r.top) / r.height;
+  return f < 0.25 ? 'before' : f > 0.75 ? 'after' : 'inside';
+};
 
 /** What a row can ask the app to do. */
 export interface RowActions {
@@ -29,6 +40,9 @@ export interface RowActions {
   onCancel(id: string): void;
   /** Save, then start a new task right below this one. */
   onCommitAndNew(id: string, title: string): void;
+  /** The drop this row would accept for the current drag at `zone` (maybe a different zone), or null. */
+  dropFor?(target: TaskNode, zone: DropZone): DropZone | null;
+  onDropOn?(target: TaskNode, zone: DropZone): void;
 }
 
 interface Props {
@@ -40,6 +54,7 @@ interface Props {
 }
 
 export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props) {
+  const [hint, setHint] = useState<DropZone | null>(null);
   const hasKids = node.children.length > 0;
   const open = openPath.includes(node.id);
   const selected = actions.selectedId === node.id;
@@ -48,7 +63,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const removable = !!actions.onRemove && !!actions.removable?.has(node.id);
   const draft = actions.isDraft(node.id);
   const showInfo = infoId === node.id && !draft;
-  const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving']
+  const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving', hint && `drop-${hint}`]
     .filter(Boolean).join(' ');
 
   return (
@@ -63,10 +78,28 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
           e.dataTransfer.setData(DRAG_TYPE, node.id);
           // Safari only starts some drags when plain text is set too.
           e.dataTransfer.setData('text/plain', `${DRAG_PREFIX}${node.id}`);
-          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.effectAllowed = 'copyMove';
+          currentDrag = { list: actions.listKey, id: node.id };
           e.currentTarget.classList.add('dragging');
         }}
-        onDragEnd={(e) => e.currentTarget.classList.remove('dragging')}
+        onDragEnd={(e) => { currentDrag = null; e.currentTarget.classList.remove('dragging'); }}
+        onDragOver={(e) => {
+          const z = actions.dropFor?.(node, zoneAt(e)) ?? null;
+          if (z !== hint) setHint(z);
+          if (!z) return; // let the list handle it (adding from another list)
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+        }}
+        onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setHint(null); }}
+        onDrop={(e) => {
+          const z = actions.dropFor?.(node, zoneAt(e)) ?? null;
+          setHint(null);
+          if (!z) return;
+          e.preventDefault();
+          e.stopPropagation();
+          actions.onDropOn?.(node, z);
+        }}
         aria-expanded={hasKids ? open : undefined}
         role="treeitem"
         aria-selected={selected}

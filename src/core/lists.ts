@@ -16,6 +16,8 @@ export interface ListEntry {
   period: string;
   /** True when the user took a task out (stops a due date adding it back). */
   hidden: boolean;
+  /** Your own order within the list, once you've reordered it (sorts as text). */
+  sort?: string;
 }
 
 const ymd = (d: Date) =>
@@ -91,11 +93,42 @@ const byUrgency = (a: TaskNode, b: TaskNode) => {
   return 0;
 };
 
+/** Manual-order keys for the list's current period. */
+export function sortKeys(entries: ListEntry[], list: ListKey, now: Date): Map<string, string> {
+  const p = periods(now);
+  const period = list === 'today' ? p.today : p.weekStart;
+  const out = new Map<string, string>();
+  for (const e of entries) if (e.list === list && e.period === period && !e.hidden && e.sort) out.set(e.taskId, e.sort);
+  return out;
+}
+
+/**
+ * Orders tasks: ones you placed keep your order; new arrivals slot in by
+ * urgency (before the first placed task that is less urgent); done tasks sink.
+ */
+export function arrange(tasks: TaskNode[], keys: Map<string, string>): TaskNode[] {
+  const placed = tasks.filter((t) => keys.has(t.id)).sort((a, b) => (keys.get(a.id)! < keys.get(b.id)! ? -1 : 1));
+  const arrivals = tasks.filter((t) => !keys.has(t.id)).sort(byUrgency);
+  const out = [...placed];
+  for (const t of arrivals) {
+    const i = out.findIndex((o) => byUrgency(t, o) < 0);
+    if (i < 0) out.push(t); else out.splice(i, 0, t);
+  }
+  return [...out.filter((t) => !t.done), ...out.filter((t) => t.done)];
+}
+
+/** Entries that save a new order for tasks in a list (the full order of one group). */
+export function orderEntries(ids: string[], list: ListKey, now: Date): ListEntry[] {
+  const p = periods(now);
+  const period = list === 'today' ? p.today : p.weekStart;
+  return ids.map((taskId, i) => ({ taskId, list, period, hidden: false, sort: String(i + 1).padStart(5, '0') }));
+}
+
 /**
  * Builds a list from its members. A member whose ancestor is also a member is
  * shown inside that ancestor (a parent brings its children along).
  */
-export function buildListView(tree: TaskNode[], ids: Set<string>, list: ListKey): ListView {
+export function buildListView(tree: TaskNode[], ids: Set<string>, list: ListKey, keys: Map<string, string> = new Map()): ListView {
   const all = flatten(tree);
   const byId = new Map(all.map((n) => [n.id, n]));
   const ancestors = (n: TaskNode) => {
@@ -117,7 +150,7 @@ export function buildListView(tree: TaskNode[], ids: Set<string>, list: ListKey)
 
   let groups: ListGroup[];
   if (list === 'today') {
-    groups = [{ key: 'all', tasks: [...shown].sort(byUrgency) }];
+    groups = [{ key: 'all', tasks: arrange(shown, keys) }];
   } else {
     // This Week: tasks from the same top-level parent cluster together.
     const clusters = new Map<string, ListGroup>();
@@ -130,11 +163,11 @@ export function buildListView(tree: TaskNode[], ids: Set<string>, list: ListKey)
       g.tasks.push(n);
       clusters.set(top.id, g);
     }
-    const ordered = [...clusters.values()].map((g) => ({ ...g, tasks: g.tasks.sort(byUrgency) }));
+    const ordered = [...clusters.values()].map((g) => ({ ...g, tasks: arrange(g.tasks, keys) }));
     const first = (g: ListGroup) => g.tasks[0];
     ordered.sort((a, b) => byUrgency(first(a), first(b)));
     groups = [...ordered];
-    if (loose.length) groups.push({ key: 'loose', tasks: loose.sort(byUrgency) });
+    if (loose.length) groups.push({ key: 'loose', tasks: arrange(loose, keys) });
     // Single-task clusters still keep their label, so the parent is clear.
   }
 

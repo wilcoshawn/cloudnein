@@ -10,6 +10,8 @@ export interface Backend {
   insert(task: NewTask): Promise<RawTask>;
   patch(id: string, patch: TaskPatch): Promise<RawTask>;
   remove(id: string): Promise<void>;
+  /** Puts a task under `parent` (none = top level), right after `previous` (none = first). */
+  move(id: string, to: { parent?: string; previous?: string }): Promise<void>;
 }
 
 const BASE = 'https://tasks.googleapis.com/tasks/v1/lists/@default/tasks';
@@ -45,6 +47,13 @@ export class GoogleBackend implements Backend {
   remove(id: string) {
     return this.call<void>(`${BASE}/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
+
+  async move(id: string, { parent, previous }: { parent?: string; previous?: string }) {
+    const q = new URLSearchParams();
+    if (parent) q.set('parent', parent);
+    if (previous) q.set('previous', previous);
+    await this.call<RawTask>(`${BASE}/${encodeURIComponent(id)}/move?${q}`, { method: 'POST' });
+  }
 }
 
 /** Demo mode: an in-memory list that behaves like Google, with a short delay. */
@@ -78,5 +87,16 @@ export class DemoBackend implements Backend {
   async remove(id: string) {
     await this.wait();
     this.tasks = this.tasks.filter((t) => t.id !== id && t.parent !== id);
+  }
+
+  async move(id: string, { parent, previous }: { parent?: string; previous?: string }) {
+    await this.wait();
+    const t = this.tasks.find((x) => x.id === id);
+    if (!t) throw new Error('Task not found');
+    const sibs = this.tasks.filter((x) => x !== t && x.parent === parent).sort((a, b) => a.position.localeCompare(b.position));
+    const i = previous ? sibs.findIndex((x) => x.id === previous) + 1 : 0;
+    sibs.splice(i, 0, t);
+    t.parent = parent;
+    sibs.forEach((x, n) => { x.position = String(n + 1).padStart(8, '0'); });
   }
 }

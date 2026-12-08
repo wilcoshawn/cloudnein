@@ -130,3 +130,14 @@ button { font: inherit; color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   .row:hover { transform: none; }
 }
+
+/* Drop spots while dragging: a line above or below, or a soft tint to nest inside. */
+.row.drop-before::after, .row.drop-after::after {
+  content: ''; position: absolute; left: 12px; right: 12px; height: 2px; border-radius: 2px;
+  background: var(--accent, #C08A5B); pointer-events: none;
+}
+.row.drop-before::after { top: -1px; }
+.row.drop-after::after { bottom: -1px; }
+.row.drop-inside { box-shadow: inset 0 0 0 2px var(--accent, #C08A5B); }
+.row.drop-inside::before { background: #C08A5B; opacity: 0.12; }
+.row.dragging { opacity: 0.45; }

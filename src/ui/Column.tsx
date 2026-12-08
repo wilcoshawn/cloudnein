@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ListGroup } from '../core/lists';
 import { indexTree, toggleOpen, type TaskNode } from '../core/tasks';
 import { BranchIcon, PlusIcon } from './icons';
-import { DRAG_PREFIX, DRAG_TYPE, TaskRow, type RowActions } from './TaskRow';
+import { currentDrag, DRAG_PREFIX, DRAG_TYPE, TaskRow, type RowActions } from './TaskRow';
 
 interface Props {
   name: string;
@@ -45,11 +45,16 @@ export function Column(p: Props) {
       // The second click of a double-click edits the title; it shouldn't close the branch again.
       if (node.children.length && clicks < 2) setOpenPath((cur) => toggleOpen(cur, node.id, ancestorsOf));
     },
+    onDropOn(target, zone) {
+      p.actions.onDropOn?.(target, zone);
+      // Open the branch a task was nested into, so it stays in sight.
+      if (zone === 'inside') setOpenPath([...ancestorsOf(target.id), target.id]);
+    },
   };
 
   // Some browsers hide custom drag types until the drop, so accept plain text too and check it on drop.
   const accepts = (e: React.DragEvent) =>
-    !!p.onDropTask && (e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes('text/plain'));
+    !!p.onDropTask && currentDrag?.list !== p.actions.listKey && (e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes('text/plain'));
   const droppedId = (e: React.DragEvent) => {
     const id = e.dataTransfer.getData(DRAG_TYPE);
     if (id) return id;

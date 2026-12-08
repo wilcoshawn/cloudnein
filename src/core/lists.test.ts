@@ -114,3 +114,20 @@ describe('carryOver', () => {
     expect(carryOver(tree, entries, NOW)).toEqual([]);
   });
 });
+
+import { arrange as arrangeT } from './lists';
+describe('arrange (manual order)', () => {
+  const n = (id: string, due?: string, done = false) => ({ id, title: id, due, displayDue: due, done, depth: 0, children: [] });
+  it('keeps your order and slots new arrivals in by due date', () => {
+    const tasks = [n('a', '2026-12-10'), n('b', '2026-12-09'), n('c', '2026-12-12'), n('new', '2026-12-11'), n('x', undefined, true)];
+    const keys = new Map([['c', '1'], ['a', '2'], ['b', '3']]);
+    
+    const ids = arrangeT(tasks, keys).map((t) => t.id);
+    expect(ids.filter((i) => i !== 'new')).toEqual(['c', 'a', 'b', 'x']);
+    expect(ids.at(-1)).toBe('x');
+  });
+  it('a no-date arrival goes to the end of the open tasks', () => {
+    const ids = arrangeT([n('a', '2026-12-10'), n('z')], new Map([['a', '1']])).map((t) => t.id);
+    expect(ids).toEqual(['a', 'z']);
+  });
+});

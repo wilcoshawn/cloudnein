@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { planInsert, toggleChanges, type DeepParents, type InsertPlan, type RawTask } from '../core/tasks';
 import { AuthExpiredError } from '../google/tasksApi';
+import { planMove, type DropZone } from '../core/move';
 import type { Backend } from './backend';
 import type { DeepStore } from './deepStore';
 
@@ -165,6 +166,27 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
 
   const cancelEdit = useCallback((id: string) => { if (drafts.current.has(id)) dropDraft(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Moves or nests a task where it was dropped. Returns false if the drop isn't allowed. */
+  const move = useCallback((dragId: string, targetId: string, zone: DropZone): boolean => {
+    const cur = rawRef.current;
+    if (!cur || drafts.current.size) return false;
+    const plan = planMove(cur, deepRef.current, dragId, targetId, zone);
+    if (!plan) return false;
+    setRaw(plan.raw);
+    if (Object.keys(plan.deep).length) {
+      const next = { ...deepRef.current };
+      for (const [k, v] of Object.entries(plan.deep)) { if (v) next[k] = v; else delete next[k]; }
+      setDeep(next);
+    }
+    setError(null);
+    enqueue(async () => {
+      for (const m of plan.moves) {
+        await backend!.move(resolve(m.id), { parent: m.parent && resolve(m.parent), previous: m.previous && resolve(m.previous) });
+      }
+    });
+    return true;
+  }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** For polling: reload unless local changes are still on their way. */
   const refresh = useCallback(() => {
     if (pending.current === 0 && drafts.current.size === 0) reload();
@@ -180,5 +202,5 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
     waiting.current.set(id, fn);
   }, []);
 
-  return { raw, deep, error, clearError: () => setError(null), toggle, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
+  return { raw, deep, error, clearError: () => setError(null), toggle, move, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
 }

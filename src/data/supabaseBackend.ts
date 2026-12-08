@@ -25,4 +25,5 @@ export class SupabaseBackend implements Backend {
   insert(t: NewTask) { return this.call<RawTask>({ op: 'insert', ...t }); }
   patch(id: string, patch: TaskPatch) { return this.call<RawTask>({ op: 'patch', id, patch }); }
   async remove(id: string) { await this.call({ op: 'remove', id }); }
+  async move(id: string, to: { parent?: string; previous?: string }) { await this.call({ op: 'move', id, ...to }); }
 }

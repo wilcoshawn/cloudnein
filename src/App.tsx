@@ -9,6 +9,8 @@ import { saveGoogleToken, signInWithGoogle, supabase } from './supabase/client';
 import type { Session } from '@supabase/supabase-js';
 import { useTaskStore } from './data/useTaskStore';
 import { Column } from './ui/Column';
+import { canDrop, type DropZone } from './core/move';
+import { currentDrag } from './ui/TaskRow';
 import { localListStore, supabaseListStore } from './data/listStore';
 import { useLists } from './data/useLists';
 import type { ListKey } from './core/lists';
@@ -167,9 +169,42 @@ export function App() {
     onCommit: (id: string, title: string) => { store.commitTitle(id, title); setEditingKey(undefined); },
     onCancel: (id: string) => { store.cancelEdit(id); setEditingKey(undefined); },
   };
+  const nodeById = useMemo(() => {
+    const m = new Map<string, TaskNode>();
+    const walk = (n: TaskNode) => { m.set(n.id, n); n.children.forEach(walk); };
+    tree.forEach(walk);
+    return m;
+  }, [tree]);
+
+  /**
+   * What a drop within the same list does. Nesting (inside) and moving among
+   * real siblings change the task structure. In Today and This Week, moving
+   * top-level tasks of the list saves your own order instead.
+   */
+  const dropPlan = (list: ColumnKey, target: TaskNode, zone: DropZone): (() => void) | null => {
+    const d = currentDrag;
+    if (!d || d.list !== list || d.id === target.id || store.isDraft(target.id)) return null;
+    if (!canDrop(tree, d.id, target.id)) return null;
+    const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
+    if (zone === 'inside' || !view) return () => store.move(d.id, target.id, zone);
+    const group = view.groups.find((g) => g.tasks.some((t) => t.id === target.id));
+    if (view.roots.has(d.id) && group?.tasks.some((t) => t.id === d.id)) {
+      const ids = group.tasks.map((t) => t.id).filter((id) => id !== d.id);
+      ids.splice(ids.indexOf(target.id) + (zone === 'after' ? 1 : 0), 0, d.id);
+      return () => lists.reorder(list as ListKey, ids);
+    }
+    const drag = nodeById.get(d.id);
+    if (drag && !view.roots.has(d.id) && !view.roots.has(target.id) && drag.parentId === target.parentId) {
+      return () => store.move(d.id, target.id, zone);
+    }
+    return null;
+  };
+
   const actionsFor = (list: ColumnKey): RowActions => {
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     return {
+      dropFor: (target, zone) => (dropPlan(list, target, zone) ? zone : null),
+      onDropOn: (target, zone) => dropPlan(list, target, zone)?.(),
       ...baseActions,
       listKey: list,
       // In Master, a ticked task fades out; in Today and This Week it stays, sunk to the bottom.

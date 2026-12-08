@@ -118,6 +118,14 @@ Deno.serve(async (req) => {
         await google(token, `${TASKS}/${enc(body.id)}`, { method: 'DELETE' });
         return json({ ok: true });
       }
+      case 'move': {
+        const token = await accessTokenFor(user.id);
+        const q = new URLSearchParams();
+        if (body.parent) q.set('parent', body.parent);
+        if (body.previous) q.set('previous', body.previous);
+        await google(token, `${TASKS}/${enc(body.id)}/move?${q}`, { method: 'POST' });
+        return json({ ok: true });
+      }
       default:
         return json({ error: 'unknown_op' }, 400);
     }
