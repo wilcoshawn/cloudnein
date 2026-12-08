@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { planInsert, toggleChanges, type DeepParents, type InsertPlan, type RawTask } from '../core/tasks';
+import { buildTree, planInsert, toggleChanges, type DeepParents, type InsertPlan, type RawTask } from '../core/tasks';
 import { AuthExpiredError } from '../google/tasksApi';
 import { planMove, type DropZone } from '../core/move';
 import type { Backend } from './backend';
@@ -184,6 +184,29 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
     enqueue(async () => { await backend!.patch(resolve(id), body); });
   }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Deletes a task and everything nested in it. */
+  const remove = useCallback((id: string) => {
+    const cur = rawRef.current;
+    if (!cur) return;
+    if (drafts.current.has(id)) return dropDraft(id);
+    const ids: string[] = [];
+    const find = (nodes: ReturnType<typeof buildTree>): boolean => nodes.some((n) => {
+      if (n.id === id) { const walk = (x: typeof n) => { ids.push(x.id); x.children.forEach(walk); }; walk(n); return true; }
+      return find(n.children);
+    });
+    find(buildTree(cur, deepRef.current));
+    if (!ids.length) return;
+    const gone = new Set(ids);
+    setRaw(cur.filter((t) => !gone.has(t.id)));
+    const d = { ...deepRef.current };
+    let changed = false;
+    for (const k of Object.keys(d)) if (gone.has(k)) { delete d[k]; changed = true; }
+    if (changed) setDeep(d);
+    setError(null);
+    // Deepest first, so Google never deletes a parent while its subtasks are still being sent.
+    enqueue(async () => { for (const x of [...ids].reverse()) await backend!.remove(resolve(x)); });
+  }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** Moves or nests a task where it was dropped. Returns false if the drop isn't allowed. */
   const move = useCallback((dragId: string, targetId: string, zone: DropZone): boolean => {
     const cur = rawRef.current;
@@ -220,5 +243,5 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
     waiting.current.set(id, fn);
   }, []);
 
-  return { raw, deep, error, clearError: () => setError(null), toggle, move, edit, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
+  return { raw, deep, error, clearError: () => setError(null), toggle, move, edit, remove, createDraft, commitTitle, cancelEdit, refresh, isDraft, whenCreated };
 }

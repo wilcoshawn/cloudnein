@@ -26,3 +26,8 @@ export const PlusIcon = () => (
 export const CloseIcon = () => (
   <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" {...base}><path d="M18 6 6 18M6 6l12 12" /></svg>
 );
+export const TrashIcon = () => (
+  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" {...base}>
+    <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5" />
+  </svg>
+);

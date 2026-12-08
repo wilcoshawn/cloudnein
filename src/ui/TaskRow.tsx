@@ -3,7 +3,8 @@ import type { DropZone } from '../core/move';
 import { formatDue, type TaskNode } from '../core/tasks';
 import { shade } from '../core/extras';
 import { InfoPanel, type InfoActions } from './InfoPanel';
-import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon } from './icons';
+import { SWIPE_AT, useSwipe } from './useSwipe';
+import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, TrashIcon } from './icons';
 
 /** Drag data type for a task id. */
 export const DRAG_TYPE = 'application/x-cloudnein-task';
@@ -46,6 +47,8 @@ export interface RowActions {
   dropFor?(target: TaskNode, zone: DropZone): DropZone | null;
   onDropOn?(target: TaskNode, zone: DropZone): void;
   info: InfoActions;
+  /** Deletes the task (the app offers Undo). */
+  onDelete(id: string): void;
 }
 
 interface Props {
@@ -67,6 +70,8 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const removable = !!actions.onRemove && !!actions.removable?.has(node.id);
   const draft = actions.isDraft(node.id);
   const showInfo = infoId === node.id && !draft;
+  const swipe = useSwipe(!draft && !editing, () => actions.onToggle(node.id), () => actions.onDelete(node.id));
+  const dx = swipe.dx;
   const [panelMounted, setPanelMounted] = useState(false);
   useEffect(() => { if (showInfo) setPanelMounted(true); }, [showInfo]);
   const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving', hint && `drop-${hint}`]
@@ -74,9 +79,22 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
 
   return (
     <>
+      <div className={`swipe-wrap${dx ? ' swiping' : ''}`}>
+      {dx !== 0 && (
+        <div className={`swipe-under ${dx > 0 ? 'right' : 'left'}${Math.abs(dx) >= SWIPE_AT ? ' armed' : ''}`} aria-hidden="true">
+          {dx > 0 ? <><CheckIcon /><span>{node.done ? 'Not done' : 'Done'}</span></> : <><span>Delete</span><TrashIcon /></>}
+        </div>
+      )}
       <div
         className={cls}
-        style={{ paddingLeft: 20 + node.depth * 22, ...(family && { background: shade(family, node.depth) }) }}
+        data-id={node.id}
+        data-parent={node.parentId}
+        {...swipe.bind}
+        style={{
+          paddingLeft: 20 + node.depth * 22,
+          ...(family && { background: shade(family, node.depth) }),
+          ...((dx || swipe.settling) && { transform: `translateX(${dx}px)`, transition: dx && !swipe.settling ? 'none' : undefined }),
+        }}
         onClick={(e) => actions.onSelect(node, e.detail)}
         draggable={!draft && !editing}
         onDragStart={(e) => {
@@ -161,6 +179,8 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
             </button>
           )}
         </span>
+      </div>
+
       </div>
 
       <div className={`expand${showInfo ? ' open' : ''}`}>

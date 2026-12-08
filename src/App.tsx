@@ -5,6 +5,7 @@ import { familyOf } from './core/extras';
 import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
 import { useExtras } from './data/useExtras';
 import type { InfoActions } from './ui/InfoPanel';
+import { Shortcuts } from './ui/Shortcuts';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
 import { DemoBackend, GoogleBackend } from './data/backend';
 import { localDeepStore, supabaseDeepStore } from './data/deepStore';
@@ -23,6 +24,8 @@ import type { RowActions } from './ui/TaskRow';
 const POLL_MS = 10_000;
 /** How long a ticked task stays in the Master List before it is gone. */
 const FADE_MS = 3_000;
+/** How long Undo is offered after deleting. */
+const UNDO_MS = 5_000;
 const LISTS = ['Today', 'This Week', 'Master List'] as const;
 const MASTER = 2;
 type ColumnKey = ListKey | 'master';
@@ -121,7 +124,48 @@ export function App() {
     return () => { window.clearInterval(id); window.removeEventListener('focus', tick); };
   }, [backend, store.refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tree = useMemo(() => (store.raw ? buildTree(store.raw, store.deep) : []), [store.raw, store.deep]);
+  // Deleting waits a few seconds so it can be undone; until then the task is just hidden.
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string; timer: number } | null>(null);
+  const tree = useMemo(() => {
+    if (!store.raw) return [];
+    const full = buildTree(store.raw, store.deep);
+    if (!pendingDelete) return full;
+    // Leave out the branch being deleted, so parents' % and dates update too.
+    const gone = new Set<string>();
+    const find = (nodes: TaskNode[]) => nodes.forEach((n) => {
+      if (n.id === pendingDelete.id) { const walk = (x: TaskNode) => { gone.add(x.id); x.children.forEach(walk); }; walk(n); }
+      else find(n.children);
+    });
+    find(full);
+    return buildTree(store.raw.filter((t) => !gone.has(t.id)), store.deep);
+  }, [store.raw, store.deep, pendingDelete]);
+
+  const nodeByIdRef = useRef(new Map<string, TaskNode>());
+  const pendingRef = useRef(pendingDelete);
+  pendingRef.current = pendingDelete;
+  /** Hides a task now and deletes it for real after a few seconds, unless undone. */
+  const deleteTask = (id: string) => {
+    if (store.isDraft(id)) { store.cancelEdit(id); setEditingKey(undefined); return; }
+    const prev = pendingRef.current;
+    if (prev) { clearTimeout(prev.timer); store.remove(prev.id); }
+    const title = nodeByIdRef.current.get(id)?.title ?? 'Task';
+    const timer = window.setTimeout(() => { store.remove(id); setPendingDelete(null); }, UNDO_MS);
+    setPendingDelete({ id, title, timer });
+    if (selectedId === id) setSelectedId(undefined);
+  };
+  const undoDelete = () => {
+    const p = pendingRef.current;
+    if (!p) return;
+    clearTimeout(p.timer);
+    setPendingDelete(null);
+    setSelectedId(p.id);
+  };
+  // Leaving the page finishes a waiting delete rather than losing it.
+  useEffect(() => {
+    const flush = () => { const p = pendingRef.current; if (p) { clearTimeout(p.timer); store.remove(p.id); } };
+    window.addEventListener('pagehide', flush);
+    return () => window.removeEventListener('pagehide', flush);
+  }); 
   const keep = useMemo(() => new Set(fading.keys()), [fading]);
   const leaving = useMemo(() => new Set([...fading].filter(([, s]) => s === 'leaving').map(([id]) => id)), [fading]);
   const master = useMemo(() => openOnly(tree, keep), [tree, keep]);
@@ -184,6 +228,7 @@ export function App() {
     tree.forEach(walk);
     return m;
   }, [tree]);
+  nodeByIdRef.current = nodeById;
 
   /**
    * What a drop within the same list does. Nesting (inside) and moving among
@@ -233,6 +278,7 @@ export function App() {
       dropFor: (target, zone) => (dropPlan(list, target, zone) ? zone : null),
       onDropOn: (target, zone) => dropPlan(list, target, zone)?.(),
       ...baseActions,
+      onDelete: deleteTask,
       listKey: list,
       // In Master, a ticked task fades out; in Today and This Week it stays, sunk to the bottom.
       leaving: list === 'master' ? leaving : new Set(),
@@ -249,17 +295,78 @@ export function App() {
     };
   };
 
-  // cmd+N (or cmd+Enter, which browsers leave alone) adds below the selected task.
-  // Typing anywhere starts a new task at the bottom of the Master List.
+  // Less motion: follows the Mac's setting (in CSS), or can be switched on here.
+  const [lessMotion, setLessMotion] = useState(() => localStorage.getItem('cloudnein.lessMotion') === '1');
+  useEffect(() => {
+    document.documentElement.classList.toggle('reduce-motion', lessMotion);
+    try { localStorage.setItem('cloudnein.lessMotion', lessMotion ? '1' : '0'); } catch { /* blocked */ }
+  }, [lessMotion]);
+  const [showKeys, setShowKeys] = useState(false);
+
+  /** Rows the user can see in the active list, top to bottom. */
+  const visibleRows = () => {
+    const sec = document.querySelector(`section[aria-label="${LISTS[KEYS.indexOf(activeList)]}"]`);
+    return [...(sec?.querySelectorAll<HTMLElement>('.row[data-id]') ?? [])].filter((r) => !r.closest('.expand:not(.open)'));
+  };
+  const selectRow = (row?: HTMLElement) => {
+    if (!row) return;
+    setSelectedId(row.dataset.id);
+    row.scrollIntoView({ block: 'nearest', behavior: lessMotion ? 'auto' : 'smooth' });
+  };
+  /** Tab: nest under the task above. Shift+Tab: move out one level. */
+  const indent = (id: string, out: boolean) => {
+    const node = nodeById.get(id);
+    if (!node) return;
+    if (out) { if (node.parentId) store.move(id, node.parentId, 'after'); return; }
+    const sibs = node.parentId ? nodeById.get(node.parentId)?.children ?? [] : tree;
+    const i = sibs.findIndex((n) => n.id === id);
+    if (i > 0) store.move(id, sibs[i - 1].id, 'inside');
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (editingKey || el.closest('input, textarea, [contenteditable="true"]')) return;
       const mod = e.metaKey || e.ctrlKey;
+      if (e.key === 'Escape' && showKeys) { setShowKeys(false); return; }
+      if (mod && e.key.toLowerCase() === 'z' && pendingRef.current && !el.closest('input, textarea')) { e.preventDefault(); undoDelete(); return; }
+      if (editingKey || el.closest('input, textarea, [contenteditable="true"]')) return;
+      const sel = selectedId;
+      const rows = visibleRows();
+      const at = rows.findIndex((r) => r.dataset.id === sel);
+      const row = at >= 0 ? rows[at] : undefined;
+
       if (mod && (e.key.toLowerCase() === 'n' || e.key === 'Enter')) {
         e.preventDefault();
-        startNew(activeList, selectedId);
+        startNew(activeList, sel);
+      } else if (mod && e.key.toLowerCase() === 'i') {
+        if (!row) return;
+        e.preventDefault();
+        row.querySelector<HTMLElement>('.info-btn')?.click();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!rows.length) return;
+        const next = at < 0 ? (e.key === 'ArrowDown' ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+        selectRow(rows[next]);
+      } else if (e.key === 'ArrowRight' && row) {
+        e.preventDefault();
+        if (row.getAttribute('aria-expanded') === 'false') row.click();
+      } else if (e.key === 'ArrowLeft' && row) {
+        e.preventDefault();
+        if (row.getAttribute('aria-expanded') === 'true') row.click();
+        else selectRow(rows.find((r) => r.dataset.id === row.dataset.parent));
+      } else if (e.key === ' ' && sel) {
+        e.preventDefault();
+        toggle(sel);
+      } else if (e.key === 'Tab' && sel) {
+        e.preventDefault();
+        indent(sel, e.shiftKey);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
+        e.preventDefault();
+        deleteTask(sel);
+      } else if (e.key === 'Escape') {
+        setSelectedId(undefined);
       } else if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ') {
+        // Typing anywhere starts a new task at the bottom of the active list.
         e.preventDefault();
         startNew(activeList, undefined, e.key);
       }
@@ -309,10 +416,19 @@ export function App() {
         onDropTask={(id) => lists.add(id, 'week')} emptyText="Drag tasks here, or give them a date this week." />
       <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
         emptyText={store.raw ? 'No open tasks.' : 'Loading…'} />
+      {pendingDelete && (
+        <div className="toast" role="status">
+          <span>Deleted “{pendingDelete.title}”</span>
+          <button onClick={undoDelete}>Undo</button>
+        </div>
+      )}
+      {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
       <div className="status" aria-live="polite">
         {MODE === 'demo' && <span>Demo data</span>}
         {store.error && <button className="error" onClick={store.clearError}>{store.error}</button>}
         {listError && <button className="error" onClick={() => setListError(null)}>{listError}</button>}
+        <button onClick={() => setShowKeys((v) => !v)} aria-pressed={showKeys}>Shortcuts</button>
+        <button onClick={() => setLessMotion((v) => !v)} aria-pressed={lessMotion} title="Calmer: fewer animations">Less motion</button>
         {MODE === 'browser' && token && <button onClick={() => { signOut(token); setToken(null); }}>Sign out</button>}
         {MODE === 'cloud' && session && <button onClick={() => supabase!.auth.signOut()}>Sign out</button>}
       </div>
