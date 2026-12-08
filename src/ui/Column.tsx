@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ListGroup } from '../core/lists';
 import { indexTree, toggleOpen, type TaskNode } from '../core/tasks';
 import { BranchIcon, PlusIcon } from './icons';
-import { DRAG_TYPE, TaskRow, type RowActions } from './TaskRow';
+import { DRAG_PREFIX, DRAG_TYPE, TaskRow, type RowActions } from './TaskRow';
 
 interface Props {
   name: string;
@@ -47,7 +47,15 @@ export function Column(p: Props) {
     },
   };
 
-  const accepts = (e: React.DragEvent) => !!p.onDropTask && e.dataTransfer.types.includes(DRAG_TYPE);
+  // Some browsers hide custom drag types until the drop, so accept plain text too and check it on drop.
+  const accepts = (e: React.DragEvent) =>
+    !!p.onDropTask && (e.dataTransfer.types.includes(DRAG_TYPE) || e.dataTransfer.types.includes('text/plain'));
+  const droppedId = (e: React.DragEvent) => {
+    const id = e.dataTransfer.getData(DRAG_TYPE);
+    if (id) return id;
+    const text = e.dataTransfer.getData('text/plain');
+    return text.startsWith(DRAG_PREFIX) ? text.slice(DRAG_PREFIX.length) : '';
+  };
 
   return (
     <section
@@ -59,7 +67,7 @@ export function Column(p: Props) {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}
       onDrop={(e) => {
         setDragOver(false);
-        const id = e.dataTransfer.getData(DRAG_TYPE);
+        const id = droppedId(e);
         if (id && p.onDropTask) { e.preventDefault(); p.onDropTask(id); }
       }}
     >

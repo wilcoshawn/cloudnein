@@ -106,7 +106,11 @@ button { font: inherit; color: inherit; }
 }
 .row:hover .remove-btn, .remove-btn:focus-visible { opacity: 1; }
 .remove-btn:hover { background: var(--pill); color: var(--ink); }
-.row[draggable='true'] { cursor: grab; }
+/* Rows are picked up, not text-selected (Safari also needs -webkit-user-drag). */
+.row { -webkit-user-select: none; user-select: none; }
+.row[draggable='true'] { cursor: grab; -webkit-user-drag: element; }
+.title-input { -webkit-user-select: text; user-select: text; }
+.row.dragging { opacity: 0.45; }
 .row[draggable='true']:active { cursor: grabbing; }
 .column.drag-over { background: rgba(192, 138, 91, 0.08); }
 .column.drag-over .col-head .progress { background: #E3D3C2; }

@@ -4,6 +4,8 @@ import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon } from './icon
 
 /** Drag data type for a task id. */
 export const DRAG_TYPE = 'application/x-cloudnein-task';
+/** Plain-text fallback for browsers that drop custom drag types. */
+export const DRAG_PREFIX = 'cloudnein-task:';
 
 /** What a row can ask the app to do. */
 export interface RowActions {
@@ -57,9 +59,14 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
         onClick={(e) => actions.onSelect(node, e.detail)}
         draggable={!draft && !editing}
         onDragStart={(e) => {
+          e.stopPropagation(); // a nested row is dragged on its own, not with its parent
           e.dataTransfer.setData(DRAG_TYPE, node.id);
+          // Safari only starts some drags when plain text is set too.
+          e.dataTransfer.setData('text/plain', `${DRAG_PREFIX}${node.id}`);
           e.dataTransfer.effectAllowed = 'copy';
+          e.currentTarget.classList.add('dragging');
         }}
+        onDragEnd={(e) => e.currentTarget.classList.remove('dragging')}
         aria-expanded={hasKids ? open : undefined}
         role="treeitem"
         aria-selected={selected}
