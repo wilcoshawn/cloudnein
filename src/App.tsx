@@ -408,6 +408,7 @@ export function App() {
     revealId: editingKey?.startsWith(`${KEYS[i]}:`) ? editingId : undefined,
     onNewTask: () => startNew(KEYS[i]),
     onActivate: () => setActiveList(KEYS[i]),
+    current: activeList === KEYS[i],
   });
 
   return (
@@ -418,6 +419,11 @@ export function App() {
         onDropTask={(id) => lists.add(id, 'week')} emptyText="Drag tasks here, or give them a date this week." />
       <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
         emptyText={store.raw ? 'No open tasks.' : 'Loading…'} />
+      <nav className="tabs" aria-label="Lists">
+        {LISTS.map((name, i) => (
+          <button key={name} aria-current={activeList === KEYS[i] ? 'page' : undefined} onClick={() => setActiveList(KEYS[i])}>{name}</button>
+        ))}
+      </nav>
       {pendingDelete && (
         <div className="toast" role="status">
           <span>Deleted “{pendingDelete.title}”</span>

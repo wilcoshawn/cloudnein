@@ -22,13 +22,19 @@ interface Props {
   onDropTask?(taskId: string): void;
   /** Marks this list as the one typing adds to. */
   onActivate(): void;
+  /** The list shown on a phone, where only one fits. */
+  current?: boolean;
 }
+
+/** Open tasks still to do, as the list shows them (a parent counts once). */
+const remaining = (nodes: TaskNode[]) => nodes.filter((t) => !t.done).length;
 
 export function Column(p: Props) {
   const [openPath, setOpenPath] = useState<string[]>([]);
   const [infoId, setInfoId] = useState<string>();
   const [dragOver, setDragOver] = useState(false);
   const all = useMemo(() => p.groups.flatMap((g) => g.tasks), [p.groups]);
+  const left = useMemo(() => remaining(all), [all]);
   const { ancestorsOf } = useMemo(() => indexTree(all), [all]);
 
   useEffect(() => {
@@ -64,7 +70,7 @@ export function Column(p: Props) {
 
   return (
     <section
-      className={`column${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}`}
+      className={`column${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}${p.current ? ' current' : ''}`}
       style={{ left: `${p.slot * (100 / 3)}%` }}
       aria-label={p.name}
       onPointerDown={p.onActivate}
@@ -77,7 +83,12 @@ export function Column(p: Props) {
       }}
     >
       <header className="col-head">
-        <h2><button onClick={p.onHeaderClick} aria-pressed={p.focused}>{p.name}</button></h2>
+        <h2>
+          <button onClick={p.onHeaderClick} aria-pressed={p.focused}>
+            <span>{p.name}</span>
+            <span className="left">{left ? `${left} to do` : all.length ? 'All done' : ''}</span>
+          </button>
+        </h2>
         <div className="progress" role="progressbar" aria-valuenow={p.progress} aria-valuemin={0} aria-valuemax={100} aria-label={`${p.name} complete`}>
           <div style={{ width: `${p.progress}%` }} />
         </div>
