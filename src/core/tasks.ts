@@ -194,6 +194,30 @@ export function planInsertTop(_raw: RawTask[], _deep: DeepParents): InsertPlan {
   return { position: '' };
 }
 
+/** A new task directly above `targetId`, at the same level. */
+export function planInsertBefore(raw: RawTask[], deep: DeepParents, targetId: string): InsertPlan {
+  const roots = buildTree(raw, deep);
+  const { byId, ancestorsOf } = indexTree(roots);
+  const target = byId.get(targetId);
+  if (!target) return planInsertTop(raw, deep);
+  const anc = ancestorsOf(targetId);
+  const top = anc[0];
+  // Google's order among the target's Google siblings: top-level tasks, or a
+  // top-level task's whole branch read top to bottom.
+  const order: TaskNode[] = [];
+  const walk = (n: TaskNode) => { order.push(n); n.children.forEach(walk); };
+  if (top) byId.get(top)!.children.forEach(walk); else order.push(...roots);
+  const prev = order[order.indexOf(target) - 1];
+  const prevPos = prev ? raw.find((t) => t.id === prev.id)?.position ?? '' : '';
+  const position = prev ? prevPos + '5' : '';
+  return {
+    googleParent: top,
+    previous: prev?.id,
+    deepParent: anc.length >= 2 ? target.parentId : undefined,
+    position,
+  };
+}
+
 /** A new task nested directly beneath `parentId`, as its first subtask. */
 export function planInsertChild(raw: RawTask[], deep: DeepParents, parentId: string): InsertPlan {
   const roots = buildTree(raw, deep);

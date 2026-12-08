@@ -29,7 +29,7 @@ and plan with Today and This Week.
 | Less motion button | Calmer animations (also follows the Mac's Reduce motion setting) |
 | Click a checkbox | Tick a task. Ticking a parent ticks everything nested in it. |
 | Start typing anywhere | Add a task: nested beneath the selected task, or at the bottom of the last list you clicked |
-| Pull down over the tasks when a list is at its top (two fingers on a trackpad) | Add a task at the top of that list |
+| Pull down over a task when the list is at its top (two fingers on a trackpad) | Add a new task right above it, at the same level |
 | cmd+N or cmd+Enter | Add a task nested beneath the selected one |
 | Sound button | Turn the little sound effects on or off |
 | Double-click a title | Rename it. Enter saves, Escape cancels. |

@@ -341,3 +341,6 @@ html.reduce-motion .row:hover { transform: none; }
 .pull-hint { flex-shrink: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--accent-soft); color: var(--clay-deep); font-size: 12px; transition: height 160ms ease, background 200ms ease; }
 .pull-hint[style*="height: 0px"] { transition: height 240ms var(--ease); }
 .pull-hint.ready { background: #EFD9C3; }
+/* While pulling: a soft gap opens above the hovered task, where the new one will land. */
+.swipe-wrap { border-top: 0 solid var(--accent-soft); transition: grid-template-rows 280ms var(--ease) 240ms, opacity 200ms ease 240ms, border-top-width 240ms var(--ease); }
+.swipe-wrap.pulling { border-top-width: var(--pull, 0); transition: border-top-width 80ms linear; }

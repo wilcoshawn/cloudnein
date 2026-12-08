@@ -209,7 +209,7 @@ export function App() {
    * end. In Today or This Week it also joins that list (unless it sits inside a
    * parent already in the list, which brings it along).
    */
-  const startNew = (list: ColumnKey, afterId?: string, initial = '', where: 'after' | 'child' | 'top' = 'after') => {
+  const startNew = (list: ColumnKey, afterId?: string, initial = '', where: 'after' | 'child' | 'top' | 'before' = 'after') => {
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     // New tasks in Today are due today; in This Week, due this Sunday.
     const p = periods(new Date());
@@ -221,9 +221,10 @@ export function App() {
       lists.add(id, list as ListKey); // shows it while typing; saved once Google gives it an id
       store.whenCreated(id, (real) => lists.add(real, list as ListKey));
     }
-    setEntering({ id, kind: where === 'top' ? 'tilt' : 'grow' });
+    const pulled = where === 'top' || where === 'before';
+    setEntering({ id, kind: pulled ? 'tilt' : 'grow' });
     window.setTimeout(() => setEntering((e) => (e?.id === id ? null : e)), 650);
-    play(where === 'top' ? 'addTop' : 'add');
+    play(pulled ? 'addTop' : 'add');
     setSelectedId(id);
     setEditingKey(`${list}:${id}`);
   };
@@ -465,7 +466,7 @@ export function App() {
     focused: focus === i,
     blurred: focus !== null && focus !== i,
     onHeaderClick: () => { play(focus === i ? 'unfocus' : 'focus'); setFocus((f) => (f === i ? null : i)); },
-    onNewTop: () => startNew(KEYS[i], undefined, '', 'top'),
+    onPullAdd: (aboveId?: string) => startNew(KEYS[i], aboveId, '', aboveId ? 'before' : 'top'),
     actions: actionsFor(KEYS[i]),
     revealId: editingKey?.startsWith(`${KEYS[i]}:`) ? editingId : undefined,
     onNewTask: () => startNew(KEYS[i]),

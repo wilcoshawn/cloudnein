@@ -174,3 +174,23 @@ describe('insert beneath and at the top', () => {
     expect(t[0].id).toBe('n');
   });
 });
+
+import { planInsertBefore as pib } from './tasks';
+describe('insert above a task', () => {
+  const r = (id: string, position: string, parent?: string) => ({ id, title: id, position, parent, status: 'needsAction' as const });
+  const raw = [r('a', '00000001'), r('b', '00000002'), r('b1', '00000001', 'b'), r('c', '00000002', 'b'), r('b2', '00000003', 'b')];
+  const deep = { c: 'b1' }; // a, b(b1(c), b2)
+  const shape = (extra: ReturnType<typeof pib>) => {
+    const d: Record<string, string> = { ...deep, ...(extra.deepParent ? { n: extra.deepParent } : {}) };
+    const str = (ns: ReturnType<typeof buildTree>): string => ns.map((x) => (x.children.length ? `${x.id}(${str(x.children)})` : x.id)).join(',');
+    return str(buildTree([...raw, r('n', extra.position, extra.googleParent)], d));
+  };
+  it('above a top-level task', () => expect(shape(pib(raw, deep, 'b'))).toBe('a,n,b(b1(c),b2)'));
+  it('above the first task', () => expect(shape(pib(raw, deep, 'a'))).toBe('n,a,b(b1(c),b2)'));
+  it('above a subtask', () => expect(shape(pib(raw, deep, 'b2'))).toBe('a,b(b1(c),n,b2)'));
+  it('above a deeper task', () => {
+    const p = pib(raw, deep, 'c');
+    expect(p).toMatchObject({ googleParent: 'b', previous: 'b1', deepParent: 'b1' });
+    expect(shape(p)).toBe('a,b(b1(n,c),b2)');
+  });
+});
