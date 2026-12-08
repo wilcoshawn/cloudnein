@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FAMILIES, FAMILY_NAMES, linkLabel, linksIn, normalizeUrl, type ColorFamily, type TaskExtras } from '../core/extras';
 import type { TaskNode } from '../core/tasks';
-import { CloseIcon, PlusIcon } from './icons';
+import { CloseIcon, KeyIcon, PlusIcon } from './icons';
 
 /** What the info panel can ask the app to do. */
 export interface InfoActions {
@@ -19,6 +19,7 @@ export interface InfoActions {
   onRemoveImage(id: string, path: string): void;
   onAddComment(id: string, text: string): void;
   onRemoveComment(id: string, commentId: string): void;
+  onLock(id: string, locked: boolean): void;
 }
 
 const when = (iso: string) => {
@@ -86,6 +87,13 @@ export function InfoPanel({ node, open, info }: { node: TaskNode; open: boolean;
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setFileOver(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); e.stopPropagation(); setFileOver(false); files(e.dataTransfer.files); } }}
     >
+      <button
+        className={`lock-btn${ex.locked ? ' on' : ''}`} aria-pressed={!!ex.locked} tabIndex={open ? 0 : -1}
+        title={ex.locked ? 'Locked: click to allow deleting' : 'Lock so it can’t be deleted'}
+        onClick={() => info.onLock(node.id, !ex.locked)}
+      >
+        <KeyIcon /><span>{ex.locked ? 'Locked' : 'Lock'}</span>
+      </button>
       <section>
         <label className="info-label" htmlFor={`notes-${node.id}`}>Details</label>
         <textarea

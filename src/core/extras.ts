@@ -10,6 +10,8 @@ export interface TaskExtras {
   links?: TaskLink[];
   images?: TaskImage[];
   comments?: TaskComment[];
+  /** Locked tasks can't be deleted until unlocked. */
+  locked?: boolean;
 }
 export type ExtrasMap = Record<string, TaskExtras>;
 

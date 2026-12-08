@@ -31,3 +31,8 @@ export const TrashIcon = () => (
     <path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v5M14 11v5" />
   </svg>
 );
+export const KeyIcon = () => (
+  <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" {...base}>
+    <circle cx="7.5" cy="15.5" r="4.5" /><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14 9l2 2" />
+  </svg>
+);

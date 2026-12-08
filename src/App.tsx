@@ -6,6 +6,7 @@ import { localExtrasStore, supabaseExtrasStore } from './data/extrasStore';
 import { useExtras } from './data/useExtras';
 import type { InfoActions } from './ui/InfoPanel';
 import { Shortcuts } from './ui/Shortcuts';
+import { Dialog, type DialogSpec } from './ui/Dialog';
 import { playCheck } from './ui/sound';
 import { CLIENT_ID, signIn, signOut } from './google/auth';
 import { DemoBackend, GoogleBackend } from './data/backend';
@@ -270,7 +271,45 @@ export function App() {
     onAddImages: (id, files) => { ex.addImages(id, files); },
     onRemoveImage: ex.removeImage,
     onAddComment: (id, text) => ex.update(id, (e) => ({ ...e, comments: [...(e.comments ?? []), { id: crypto.randomUUID(), text, at: new Date().toISOString() }] })),
+    onLock: (id, locked) => ex.update(id, (e) => ({ ...e, locked })),
     onRemoveComment: (id, cid) => ex.update(id, (e) => ({ ...e, comments: (e.comments ?? []).filter((c) => c.id !== cid) })),
+  };
+
+  const [dialog, setDialog] = useState<DialogSpec | null>(null);
+  const [removingId, setRemovingId] = useState<string>();
+  /** Slides the row away, lets the list close up, then deletes (with Undo). */
+  const startRemove = (id: string) => {
+    setRemovingId(id);
+    window.setTimeout(() => { deleteTask(id); setRemovingId(undefined); }, lessMotion ? 0 : 520);
+  };
+  /** Every delete comes here: locked tasks are refused, parents are confirmed. */
+  const requestDelete = (id: string) => {
+    const n = nodeById.get(id);
+    if (!n || store.isDraft(id)) return deleteTask(id);
+    const inBranch: TaskNode[] = [];
+    const walk = (x: TaskNode) => { inBranch.push(x); x.children.forEach(walk); };
+    walk(n);
+    const locked = inBranch.find((x) => ex.extras[x.id]?.locked);
+    if (locked) {
+      setDialog({
+        title: `“${locked.title}” is locked`,
+        body: locked.id === id ? 'Unlock it if you want to delete it.' : `It’s inside “${n.title}”. Unlock it if you want to delete this task.`,
+        confirm: 'Unlock', cancel: 'Keep locked',
+        action: () => ex.update(locked.id, (e) => ({ ...e, locked: false })),
+      });
+      return;
+    }
+    const nested = inBranch.length - 1;
+    if (nested) {
+      setDialog({
+        title: `Delete “${n.title}”?`,
+        body: `This also deletes the ${nested} ${nested === 1 ? 'task' : 'tasks'} nested inside it.`,
+        confirm: 'Delete', danger: true,
+        action: () => startRemove(id),
+      });
+      return;
+    }
+    startRemove(id);
   };
 
   const actionsFor = (list: ColumnKey): RowActions => {
@@ -280,7 +319,8 @@ export function App() {
       dropFor: (target, zone) => (dropPlan(list, target, zone) ? zone : null),
       onDropOn: (target, zone) => dropPlan(list, target, zone)?.(),
       ...baseActions,
-      onDelete: deleteTask,
+      onDelete: requestDelete,
+      removingId,
       listKey: list,
       // In Master, a ticked task fades out; in Today and This Week it stays, sunk to the bottom.
       leaving: list === 'master' ? leaving : new Set(),
@@ -329,6 +369,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const mod = e.metaKey || e.ctrlKey;
+      if (dialog) return; // the dialog handles its own keys
       if (e.key === 'Escape' && showKeys) { setShowKeys(false); return; }
       if (mod && e.key.toLowerCase() === 'z' && pendingRef.current && !el.closest('input, textarea')) { e.preventDefault(); undoDelete(); return; }
       if (editingKey || el.closest('input, textarea, [contenteditable="true"]')) return;
@@ -364,7 +405,7 @@ export function App() {
         indent(sel, e.shiftKey);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
         e.preventDefault();
-        deleteTask(sel);
+        requestDelete(sel);
       } else if (e.key === 'Escape') {
         setSelectedId(undefined);
       } else if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ') {
@@ -414,11 +455,11 @@ export function App() {
   return (
     <main className="board">
       <Column name={LISTS[0]} groups={lists.today.groups} progress={lists.today.progress} {...col(0)}
-        onDropTask={(id) => lists.add(id, 'today')} emptyText="Drag tasks here, or give them today's date." />
+        onDropTask={(id) => lists.add(id, 'today')} />
       <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)}
-        onDropTask={(id) => lists.add(id, 'week')} emptyText="Drag tasks here, or give them a date this week." />
+        onDropTask={(id) => lists.add(id, 'week')} />
       <Column name={LISTS[MASTER]} groups={[{ key: 'all', tasks: master }]} progress={masterProgress} {...col(MASTER)}
-        emptyText={store.raw ? 'No open tasks.' : 'Loading…'} />
+        emptyText={store.raw ? undefined : 'Loading…'} />
       <nav className="tabs" aria-label="Lists">
         {LISTS.map((name, i) => (
           <button key={name} aria-current={activeList === KEYS[i] ? 'page' : undefined} onClick={() => setActiveList(KEYS[i])}>{name}</button>
@@ -430,6 +471,7 @@ export function App() {
           <button onClick={undoDelete}>Undo</button>
         </div>
       )}
+      {dialog && <Dialog spec={dialog} onClose={() => setDialog(null)} />}
       {showKeys && <Shortcuts onClose={() => setShowKeys(false)} />}
       <div className="status" aria-live="polite">
         {MODE === 'demo' && <span>Demo data</span>}

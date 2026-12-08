@@ -12,8 +12,6 @@ export const DELETE_AT = 0.85;
  */
 export function useSwipe(enabled: boolean, onRight: () => void, onLeft: () => void) {
   const [dx, setDx] = useState(0);
-  /** Set while a deleted row slides away and closes up. */
-  const [removing, setRemoving] = useState(false);
   const width = useRef(400);
   const [settling, setSettling] = useState(false);
   const start = useRef<{ x: number; y: number; id: number; swiping: boolean } | null>(null);
@@ -23,14 +21,9 @@ export function useSwipe(enabled: boolean, onRight: () => void, onLeft: () => vo
 
   const finish = (dist: number) => {
     setSettling(true);
-    if (dist <= -width.current * DELETE_AT) {
-      // Slide the rest of the way off, let the list close up, then delete.
-      setDx(-width.current);
-      setRemoving(true);
-      window.setTimeout(() => handlers.current.onLeft(), 520);
-      return;
-    }
-    if (dist >= SWIPE_AT) handlers.current.onRight();
+    // Far enough left asks to delete; the app slides the row away if it goes ahead.
+    if (dist <= -width.current * DELETE_AT) handlers.current.onLeft();
+    else if (dist >= SWIPE_AT) handlers.current.onRight();
     setDx(0);
     window.setTimeout(() => setSettling(false), 260);
   };
@@ -42,7 +35,6 @@ export function useSwipe(enabled: boolean, onRight: () => void, onLeft: () => vo
   return {
     dx,
     settling,
-    removing,
     /** For the row's container, which stays put while the row slides. */
     onWheel: enabled ? (e: React.WheelEvent) => {
         const w = wheel.current;

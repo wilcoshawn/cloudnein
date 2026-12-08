@@ -23,7 +23,8 @@ and plan with Today and This Week.
 | Do this | To |
 | --- | --- |
 | Swipe right on a task (two fingers on a trackpad, or a finger on touch) | Tick or untick it |
-| Swipe left, or press Delete | Delete it and everything nested in it. Undo (or cmd+Z) for 5 seconds. |
+| Swipe left all the way, or press Delete | Delete it. A task with nested tasks asks first. Undo (or cmd+Z) for 5 seconds. |
+| Lock (key) in the info panel | Protect a task from deleting until you unlock it |
 | Space / arrows / Tab / Shift+Tab / cmd+I / Esc | Tick, move around and open branches, nest, un-nest, open the info panel, clear the selection. The Shortcuts button lists them all. |
 | Less motion button | Calmer animations (also follows the Mac's Reduce motion setting) |
 | Click a checkbox | Tick a task. Ticking a parent ticks everything nested in it. |

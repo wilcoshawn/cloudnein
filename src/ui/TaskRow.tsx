@@ -4,7 +4,7 @@ import { formatDue, type TaskNode } from '../core/tasks';
 import { shade } from '../core/extras';
 import { InfoPanel, type InfoActions } from './InfoPanel';
 import { SWIPE_AT, useSwipe } from './useSwipe';
-import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, TrashIcon } from './icons';
+import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, KeyIcon, TrashIcon } from './icons';
 
 /** Drag data type for a task id. */
 export const DRAG_TYPE = 'application/x-cloudnein-task';
@@ -47,8 +47,10 @@ export interface RowActions {
   dropFor?(target: TaskNode, zone: DropZone): DropZone | null;
   onDropOn?(target: TaskNode, zone: DropZone): void;
   info: InfoActions;
-  /** Deletes the task (the app offers Undo). */
+  /** Asks to delete the task: the app may confirm first, or refuse if it's locked. */
   onDelete(id: string): void;
+  /** The task sliding away after a delete. */
+  removingId?: string;
 }
 
 interface Props {
@@ -71,7 +73,9 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const draft = actions.isDraft(node.id);
   const showInfo = infoId === node.id && !draft;
   const swipe = useSwipe(!draft && !editing, () => actions.onToggle(node.id), () => actions.onDelete(node.id));
-  const dx = swipe.dx;
+  const removing = actions.removingId === node.id;
+  const dx = removing ? 0 : swipe.dx;
+  const locked = !!actions.info.extras(node.id).locked;
   const [panelMounted, setPanelMounted] = useState(false);
   useEffect(() => { if (showInfo) setPanelMounted(true); }, [showInfo]);
   const cls = ['row', `depth-${Math.min(node.depth, 2)}`, selected && 'selected', node.done && 'done', node.done && actions.leaving.has(node.id) && 'leaving', hint && `drop-${hint}`]
@@ -79,7 +83,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
 
   return (
     <>
-      <div className={`swipe-wrap${dx ? ' swiping' : ''}${swipe.removing ? ' removing' : ''}`} onWheel={swipe.onWheel}>
+      <div className={`swipe-wrap${dx ? ' swiping' : ''}${removing ? ' removing' : ''}`} onWheel={swipe.onWheel}>
       {dx !== 0 && (
         <div className={`swipe-under ${dx > 0 ? 'right' : 'left'}${(dx > 0 ? dx >= SWIPE_AT : swipe.deleteArmed(dx)) ? ' armed' : ''}`} aria-hidden="true">
           {dx > 0 ? <><CheckIcon /><span>{node.done ? 'Not done' : 'Done'}</span></> : <><span>Delete</span><TrashIcon /></>}
@@ -93,7 +97,9 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
         style={{
           paddingLeft: 20 + node.depth * 22,
           ...(family && { background: shade(family, node.depth) }),
-          ...((dx || swipe.settling) && { transform: `translateX(${dx}px)`, transition: dx && !swipe.settling ? 'none' : undefined }),
+          ...(removing
+            ? { transform: 'translateX(-100%)' }
+            : (dx || swipe.settling) && { transform: `translateX(${dx}px)`, transition: dx && !swipe.settling ? 'none' : undefined }),
         }}
         onClick={(e) => actions.onSelect(node, e.detail)}
         draggable={!draft && !editing}
@@ -167,6 +173,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
               <span className="pct">{node.percent}%</span>
             </>
           )}
+          {locked && <span className="meta-icon lock-mark" title="Locked: can't be deleted"><KeyIcon /></span>}
           {node.displayDue && <span className="due"><CalendarIcon />{formatDue(node.displayDue)}</span>}
           {removable && (
             <button
