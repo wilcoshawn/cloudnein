@@ -5,7 +5,7 @@ import { shade } from '../core/extras';
 import { InfoPanel, type InfoActions } from './InfoPanel';
 import { SWIPE_AT, useSwipe } from './useSwipe';
 import { play } from './sound';
-import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, KeyIcon, TrashIcon } from './icons';
+import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, LockIcon, TrashIcon } from './icons';
 
 /** Drag data type for a task id. */
 export const DRAG_TYPE = 'application/x-cloudnein-task';
@@ -183,7 +183,7 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
               <span className="pct">{node.percent}%</span>
             </>
           )}
-          {locked && <span className="meta-icon lock-mark" title="Locked: can't be deleted"><KeyIcon /></span>}
+          {locked && <span className="meta-icon lock-mark" title="Locked: can't be deleted"><LockIcon bold /></span>}
           {node.displayDue && <span className="due"><CalendarIcon />{formatDue(node.displayDue)}</span>}
           {removable && (
             <button

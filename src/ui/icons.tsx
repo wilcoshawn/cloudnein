@@ -50,3 +50,8 @@ export const SignOutIcon = () => (
     <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
   </svg>
 );
+export const LockIcon = ({ bold = false }: { bold?: boolean }) => (
+  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" {...base} strokeWidth={bold ? 2.4 : 1.6}>
+    <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
+  </svg>
+);

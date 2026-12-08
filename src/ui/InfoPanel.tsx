@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FAMILIES, FAMILY_NAMES, linkLabel, linksIn, normalizeUrl, type ColorFamily, type TaskExtras } from '../core/extras';
 import type { TaskNode } from '../core/tasks';
-import { CloseIcon, KeyIcon, PlusIcon } from './icons';
+import { CloseIcon, LockIcon, PlusIcon } from './icons';
 
 /** What the info panel can ask the app to do. */
 export interface InfoActions {
@@ -89,10 +89,11 @@ export function InfoPanel({ node, open, info }: { node: TaskNode; open: boolean;
     >
       <button
         className={`lock-btn${ex.locked ? ' on' : ''}`} aria-pressed={!!ex.locked} tabIndex={open ? 0 : -1}
+        aria-label={ex.locked ? 'Locked. Unlock to allow deleting' : 'Lock so it can’t be deleted'}
         title={ex.locked ? 'Locked: click to allow deleting' : 'Lock so it can’t be deleted'}
         onClick={() => info.onLock(node.id, !ex.locked)}
       >
-        <KeyIcon /><span>{ex.locked ? 'Locked' : 'Lock'}</span>
+        <LockIcon bold={!!ex.locked} />
       </button>
       <section>
         <label className="info-label" htmlFor={`notes-${node.id}`}>Details</label>

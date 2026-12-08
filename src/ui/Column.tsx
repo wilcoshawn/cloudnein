@@ -61,6 +61,18 @@ export function Column(p: Props) {
    * the tasks (two fingers moving down) reveals a new task at the top.
    */
   const bodyRef = useRef<HTMLDivElement>(null);
+  // An open info panel closes, smoothly, when you click anywhere outside it.
+  useEffect(() => {
+    if (!infoId) return;
+    const away = (e: PointerEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('.info-panel, .info-btn, .dialog-back')) return;
+      play('close');
+      setInfoId(undefined);
+    };
+    document.addEventListener('pointerdown', away);
+    return () => document.removeEventListener('pointerdown', away);
+  }, [infoId]);
   const onPullAdd = useRef(p.onPullAdd);
   onPullAdd.current = p.pullOff ? undefined : p.onPullAdd;
   /**
