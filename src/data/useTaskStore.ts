@@ -106,14 +106,14 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
   }, [backend]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Adds an unnamed task right below `afterId` (same level), or at the end. Returns its id. */
-  const createDraft = useCallback((afterId?: string, initialTitle = ''): string | null => {
+  const createDraft = useCallback((afterId?: string, initialTitle = '', due?: string): string | null => {
     const cur = rawRef.current;
     if (!cur) return null;
     const plan = planInsert(cur, deepRef.current, afterId);
     const id = `draft-${crypto.randomUUID()}`;
     drafts.current.set(id, plan);
     version.current++;
-    setRaw([...cur, { id, title: initialTitle, parent: plan.googleParent, position: plan.position, status: 'needsAction' }]);
+    setRaw([...cur, { id, title: initialTitle, parent: plan.googleParent, position: plan.position, status: 'needsAction', ...(due && { due: `${due}T00:00:00.000Z` }) }]);
     if (plan.deepParent) setDeep({ ...deepRef.current, [id]: plan.deepParent });
     return id;
   }, []);
@@ -139,8 +139,10 @@ export function useTaskStore(backend: Backend | null, deepStore: DeepStore, onAu
       drafts.current.delete(id);
       setRaw(cur.map((t) => (t.id === id ? { ...t, title: name } : t)));
       enqueue(async () => {
+        const draftDue = (rawRef.current ?? []).find((t) => t.id === id)?.due;
         const created = await backend!.insert({
           title: name,
+          due: draftDue,
           parent: plan.googleParent && resolve(plan.googleParent),
           previous: plan.previous && resolve(plan.previous),
         });

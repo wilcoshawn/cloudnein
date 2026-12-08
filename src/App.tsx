@@ -20,7 +20,7 @@ import { canDrop, type DropZone } from './core/move';
 import { currentDrag } from './ui/TaskRow';
 import { localListStore, supabaseListStore } from './data/listStore';
 import { useLists } from './data/useLists';
-import type { ListKey } from './core/lists';
+import { periods, type ListKey } from './core/lists';
 import type { RowActions } from './ui/TaskRow';
 
 const POLL_MS = 10_000;
@@ -207,7 +207,10 @@ export function App() {
    */
   const startNew = (list: ColumnKey, afterId?: string, initial = '') => {
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
-    const id = store.createDraft(afterId, initial);
+    // New tasks in Today are due today; in This Week, due this Sunday.
+    const p = periods(new Date());
+    const due = list === 'today' ? p.today : list === 'week' ? p.weekEnd : undefined;
+    const id = store.createDraft(afterId, initial, due);
     if (!id) return;
     if (view && (!afterId || view.roots.has(afterId))) {
       lists.add(id, list as ListKey); // shows it while typing; saved once Google gives it an id

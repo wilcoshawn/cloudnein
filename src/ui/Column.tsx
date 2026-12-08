@@ -70,7 +70,7 @@ export function Column(p: Props) {
 
   return (
     <section
-      className={`column${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}${p.current ? ' current' : ''}`}
+      className={`column${p.focused ? ' focused' : ''}${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}${p.current ? ' current' : ''}`}
       style={{ left: `${p.slot * (100 / 3)}%` }}
       aria-label={p.name}
       onPointerDown={p.onActivate}

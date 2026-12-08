@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
         const q = new URLSearchParams();
         if (body.parent) q.set('parent', body.parent);
         if (body.previous) q.set('previous', body.previous);
-        return json(await google(token, `${TASKS}?${q}`, { method: 'POST', body: JSON.stringify({ title: body.title }) }));
+        return json(await google(token, `${TASKS}?${q}`, { method: 'POST', body: JSON.stringify(body.due ? { title: body.title, due: body.due } : { title: body.title }) }));
       }
       case 'patch': {
         const token = await accessTokenFor(user.id);

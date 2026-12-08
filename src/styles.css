@@ -314,3 +314,9 @@ html.reduce-motion .row:hover { transform: none; }
 .dialog-actions .primary:hover { background: #3A3F44; }
 .dialog-actions .danger { background: #B9604E; color: #fff; border-color: #B9604E; }
 .dialog-actions .danger:hover { background: #A5513F; }
+
+/* Focus a list: it lifts 5% (from the top, so the header stays put); the others blur and dim. */
+.column { transform-origin: top center; transition: left 600ms var(--ease), transform 600ms var(--ease), filter 600ms var(--ease), opacity 600ms var(--ease), box-shadow 600ms var(--ease); }
+.column.focused { transform: scale(1.05); z-index: 2; background: #FBF9F6; box-shadow: 0 0 60px rgba(70,50,30,0.10); }
+.column.blurred { filter: blur(3px) brightness(0.86); opacity: 0.7; }
+@media (max-width: 760px) { .column.focused { transform: none; box-shadow: none; } }

@@ -1,7 +1,7 @@
 import type { RawTask } from '../core/tasks';
 import { AuthExpiredError, fetchDefaultListTasks } from '../google/tasksApi';
 
-export interface NewTask { title: string; parent?: string; previous?: string }
+export interface NewTask { title: string; parent?: string; previous?: string; /** RFC 3339 */ due?: string }
 export type TaskPatch = Partial<Pick<RawTask, 'title' | 'status' | 'notes'>> & { due?: string | null };
 
 /** Where tasks live. Google in real use; an in-memory copy in demo mode. */
@@ -31,11 +31,11 @@ export class GoogleBackend implements Backend {
 
   list() { return fetchDefaultListTasks(this.token); }
 
-  insert({ title, parent, previous }: NewTask) {
+  insert({ title, parent, previous, due }: NewTask) {
     const q = new URLSearchParams();
     if (parent) q.set('parent', parent);
     if (previous) q.set('previous', previous);
-    return this.call<RawTask>(`${BASE}?${q}`, { method: 'POST', body: JSON.stringify({ title }) });
+    return this.call<RawTask>(`${BASE}?${q}`, { method: 'POST', body: JSON.stringify(due ? { title, due } : { title }) });
   }
 
   patch(id: string, patch: TaskPatch) {
@@ -65,11 +65,11 @@ export class DemoBackend implements Backend {
 
   async list() { await this.wait(); return this.tasks.map((t) => ({ ...t })); }
 
-  async insert({ title, parent, previous }: NewTask) {
+  async insert({ title, parent, previous, due }: NewTask) {
     await this.wait();
     const prev = previous ? this.tasks.find((t) => t.id === previous) : undefined;
     const task: RawTask = {
-      id: `demo-${++this.seq}`, title, parent, status: 'needsAction',
+      id: `demo-${++this.seq}`, title, parent, status: 'needsAction', ...(due && { due }),
       position: prev ? prev.position + '5' : 'zzzz' + String(this.seq).padStart(6, '0'),
     };
     this.tasks.push(task);
