@@ -508,3 +508,5 @@ html.reduce-motion .row:hover { transform: none; }
 @keyframes zoom-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.9); } }
 @keyframes zoom-fade { from { opacity: 0; } }
 html.reduce-motion .column.zoom, html.reduce-motion .zoom-backdrop { animation: none; }
+.column.zoom .col-head { height: auto; min-height: 76px; display: flex; flex-direction: column; justify-content: flex-end; }
+.column.zoom .up-crumb { align-self: flex-start; }
