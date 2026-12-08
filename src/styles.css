@@ -460,3 +460,25 @@ html.reduce-motion .row:hover { transform: none; }
 .lock-btn svg { transition: transform 300ms var(--spring); }
 .lock-btn:active svg { transform: scale(0.85); }
 .lock-mark { color: var(--accent); }
+
+/* Settings as icons: spring out of the gear, glide back into it. */
+.settings-items { right: 46px; gap: 8px; }
+.status .settings-items .round-btn { display: grid; padding: 0; width: 38px; height: 38px; border-radius: 50%; color: #8A8178; }
+.status .settings-items .round-btn[aria-pressed="true"] { color: var(--accent); background: rgba(255,255,255,0.95); border-color: #E7D3BF; }
+.status .settings-items .round-btn[aria-pressed="true"] svg { stroke-width: 2.2; }
+.settings-items button {
+  /* Tucked: sitting on the gear, small, invisible. Each is 46px further from it than the last. */
+  transform: translateX(calc(46px + var(--i) * 46px)) scale(0.3) rotate(90deg);
+  opacity: 0;
+  transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1), opacity 160ms ease 260ms;
+  transition-delay: calc((2 - var(--i)) * 50ms), calc(260ms + (2 - var(--i)) * 50ms);
+}
+.settings.open .settings-items button {
+  transform: none; opacity: 1;
+  transition: transform 520ms var(--spring), opacity 180ms ease;
+  transition-delay: calc(var(--i) * 70ms);
+}
+@media (max-width: 760px) {
+  .settings-items { right: 0; bottom: 46px; flex-direction: column-reverse; }
+  .settings-items button { transform: translateY(calc(46px + var(--i) * 46px)) scale(0.3) rotate(90deg); }
+}

@@ -55,3 +55,19 @@ export const LockIcon = ({ bold = false }: { bold?: boolean }) => (
     <rect x="4.5" y="10.5" width="15" height="10" rx="2.5" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
   </svg>
 );
+export const KeyboardIcon = () => (
+  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" {...base}>
+    <rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" />
+  </svg>
+);
+export const SpeakerIcon = ({ muted = false }: { muted?: boolean }) => (
+  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" {...base}>
+    <path d="M11 5 6.5 9H3v6h3.5L11 19z" />
+    {muted ? <path d="m16 9.5 5 5M21 9.5l-5 5" /> : <path d="M15.5 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11" />}
+  </svg>
+);
+export const SlowIcon = () => (
+  <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" {...base}>
+    <path d="M3 8c3 0 3 2 6 2s3-2 6-2 3 2 6 2M3 15c3 0 3 2 6 2s3-2 6-2 3 2 6 2" />
+  </svg>
+);
