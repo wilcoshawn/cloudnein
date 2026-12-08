@@ -10,7 +10,9 @@ export class SupabaseBackend implements Backend {
   private async call<T>(body: Record<string, unknown>): Promise<T> {
     const { data, error } = await this.sb.functions.invoke('tasks', { body });
     if (error) {
-      const status = error instanceof FunctionsHttpError ? error.context.status : 0;
+      // Read the HTTP status however the error arrives (class checks can fail across bundles).
+      const ctx = (error as { context?: { status?: number } }).context;
+      const status = error instanceof FunctionsHttpError || ctx ? ctx?.status ?? 0 : 0;
       // 409: Google access was revoked or never saved. 401: Supabase session ended.
       if (status === 409 || status === 401) throw new AuthExpiredError('Please sign in with Google again');
       if (status === 503) throw new Error("CloudNein's Google settings need fixing on the server, so tasks can't load.");
