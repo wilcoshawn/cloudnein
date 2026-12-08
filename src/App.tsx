@@ -438,7 +438,8 @@ export function App() {
     themeSynced.current = null;
     const pull = () => supabase!.from('user_settings').select('data').maybeSingle().then(({ data }) => {
       if (!live) return;
-      const t = (data?.data ?? {}) as { wash?: string; font?: string };
+      const t = (data?.data ?? {}) as { wash?: string; font?: string; showDone?: boolean };
+      if (typeof t.showDone === 'boolean') setShowDone(t.showDone);
       if (t.wash && t.wash in WASHES) setWash(t.wash as Wash);
       if (t.font && t.font in FONTS) setFont(t.font as Font);
       themeSynced.current = userId;
@@ -451,9 +452,9 @@ export function App() {
   useEffect(() => {
     if (MODE !== 'cloud' || !userId || themeSynced.current !== userId) return;
     supabase!.from('user_settings')
-      .upsert({ user_id: userId, data: { wash, font, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, updated_at: new Date().toISOString() })
-      .then(({ error }) => { if (error) setListError("Your theme couldn't be saved to your account."); });
-  }, [wash, font, userId]);
+      .upsert({ user_id: userId, data: { wash, font, showDone, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }, updated_at: new Date().toISOString() })
+      .then(({ error }) => { if (error) setListError("Your settings couldn't be saved to your account."); });
+  }, [wash, font, showDone, userId]);
   const meta = session?.user.user_metadata as { full_name?: string; name?: string } | undefined;
   const displayName = MODE === 'demo' ? 'Demo' : meta?.full_name || meta?.name || session?.user.email || 'You';
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem('cloudnein.sound') !== '0');
