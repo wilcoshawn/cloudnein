@@ -5,7 +5,7 @@ import { shade } from '../core/extras';
 import { InfoPanel, type InfoActions } from './InfoPanel';
 import { SWIPE_AT, useSwipe } from './useSwipe';
 import { play } from './sound';
-import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, InfoIcon, LockIcon, TrashIcon } from './icons';
+import { BranchIcon, CalendarIcon, CheckIcon, CloseIcon, ExpandIcon, InfoIcon, LockIcon, TrashIcon } from './icons';
 
 /** Drag data type for a task id. */
 export const DRAG_TYPE = 'application/x-cloudnein-task';
@@ -52,6 +52,8 @@ export interface RowActions {
   onDelete(id: string): void;
   /** The task sliding away after a delete. */
   removingId?: string;
+  /** Shows a locked parent's nested tasks on centre stage. */
+  onZoom?(id: string): void;
   /** A task just added, and how it enters. */
   enteringId?: string;
   enteringKind?: 'tilt' | 'grow';
@@ -182,6 +184,10 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
               <span className="meta-icon" title="Has nested tasks"><BranchIcon /></span>
               <span className="pct">{node.percent}%</span>
             </>
+          )}
+          {locked && hasKids && actions.onZoom && (
+            <button className="zoom-btn" aria-label={`Open “${node.title}” on centre stage`} title="Open its tasks on centre stage"
+              onClick={(e) => { e.stopPropagation(); actions.onZoom!(node.id); }}><ExpandIcon /></button>
           )}
           {locked && <span className="meta-icon lock-mark" title="Locked: can't be deleted"><LockIcon bold /></span>}
           {node.displayDue && <span className="due"><CalendarIcon />{formatDue(node.displayDue)}</span>}

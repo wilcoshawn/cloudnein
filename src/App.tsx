@@ -32,7 +32,7 @@ const FADE_MS = 3_000;
 const UNDO_MS = 5_000;
 const LISTS = ['Today', 'This Week', 'Master List'] as const;
 const MASTER = 2;
-type ColumnKey = ListKey | 'master';
+type ColumnKey = ListKey | 'master' | 'zoom';
 const KEYS: ColumnKey[] = ['today', 'week', 'master'];
 
 const demoBackend = new DemoBackend(demoTasks);
@@ -55,6 +55,8 @@ export function App() {
   const [activeList, setActiveList] = useState<ColumnKey>('master');
   const [listError, setListError] = useState<string | null>(null);
   /** A task just added, for its entrance: tilting up at the top, or growing in between. */
+  /** A locked parent whose nested tasks are on centre stage, as their own list. */
+  const [zoomId, setZoomId] = useState<string | null>(null);
   const [celebrating, setCelebrating] = useState<ColumnKey | null>(null);
   const lastTick = useRef(0);
   const [entering, setEntering] = useState<{ id: string; kind: 'tilt' | 'grow' } | null>(null);
@@ -149,6 +151,7 @@ export function App() {
   }, [store.raw, store.deep, pendingDelete]);
 
   const nodeByIdRef = useRef(new Map<string, TaskNode>());
+  const closeZoom = () => { play('unfocus'); setZoomId(null); setSelectedId(undefined); setActiveList('master'); };
   const pendingRef = useRef(pendingDelete);
   pendingRef.current = pendingDelete;
   /** Hides a task now and deletes it for real after a few seconds, unless undone. */
@@ -191,7 +194,7 @@ export function App() {
     prevCounts.current = openCounts;
     if (Date.now() - lastTick.current > 1500) return;
     // Prefer the list in view: centred, then the one last clicked.
-    const order: ColumnKey[] = [...new Set([focus !== null ? KEYS[focus] : activeList, activeList, 'today', 'week', 'master'] as ColumnKey[])];
+    const order = [...new Set([focus !== null ? KEYS[focus] : activeList, activeList, 'today', 'week', 'master'].filter((k) => k !== 'zoom') as ('today'|'week'|'master')[])];
     const done = order.find((k) => prev[k] > 0 && openCounts[k] === 0);
     if (!done) return;
     lastTick.current = 0;
@@ -244,6 +247,12 @@ export function App() {
       setEditingKey(undefined);
     }
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
+    // On a task's own centre stage, new tasks go inside that task.
+    if (list === 'zoom' && zoomId && !afterId && where === 'after') {
+      const kids = nodeById.get(zoomId)?.children ?? [];
+      if (kids.length) afterId = kids.at(-1)!.id; else { afterId = zoomId; where = 'child'; }
+    }
+    if (list === 'zoom' && zoomId && where === 'top') { afterId = nodeById.get(zoomId)?.children[0]?.id ?? zoomId; where = afterId === zoomId ? 'child' : 'before'; }
     // New tasks in Today are due today; in This Week, due this Sunday.
     const p = periods(new Date());
     const due = list === 'today' ? p.today : list === 'week' ? p.weekEnd : undefined;
@@ -364,6 +373,7 @@ export function App() {
     const view = list === 'today' ? lists.today : list === 'week' ? lists.week : null;
     return {
       info,
+      onZoom: (id: string) => { play('focus'); setFocus(null); setSelectedId(undefined); setEditingKey(undefined); setZoomId(id); setActiveList('zoom'); },
       dropFor: (target, zone) => (dropPlan(list, target, zone) ? zone : null),
       onDropOn: (target, zone) => { const go = dropPlan(list, target, zone); if (go) { play(zone === 'inside' ? 'nest' : 'drop'); go(); } },
       enteringId: entering?.id, enteringKind: entering?.kind,
@@ -437,7 +447,7 @@ export function App() {
 
   /** Rows the user can see in the active list, top to bottom. */
   const visibleRows = () => {
-    const sec = document.querySelector(`section[aria-label="${LISTS[KEYS.indexOf(activeList)]}"]`);
+    const sec = document.querySelector(`section[data-key="${activeList}"]`);
     return [...(sec?.querySelectorAll<HTMLElement>('.row[data-id]') ?? [])].filter((r) => !r.closest('.expand:not(.open)'));
   };
   const selectRow = (row?: HTMLElement) => {
@@ -498,7 +508,8 @@ export function App() {
         requestDelete(sel);
       } else if (e.key === 'Escape') {
         // Leave centre stage first; otherwise clear the selection.
-        if (focus !== null) { play('unfocus'); setFocus(null); }
+        if (zoomId) closeZoom();
+        else if (focus !== null) { play('unfocus'); setFocus(null); }
         else setSelectedId(undefined);
       } else if (!mod && !e.altKey && e.key.length === 1 && e.key !== ' ') {
         // Typing starts a new task: beneath the selected one, or at the bottom of the list.
@@ -532,10 +543,11 @@ export function App() {
     const rest = slots.filter((s) => s !== focus);
     slots[focus] = 1; slots[rest[0]] = 0; slots[rest[1]] = 2;
   }
+  const zoomNode = zoomId ? nodeById.get(zoomId) : undefined;
   const col = (i: number) => ({
     slot: slots[i],
-    focused: focus === i,
-    blurred: focus !== null && focus !== i,
+    focused: focus === i && !zoomNode,
+    blurred: (focus !== null && focus !== i) || !!zoomNode,
     onHeaderClick: () => { play(focus === i ? 'unfocus' : 'focus'); setFocus((f) => (f === i ? null : i)); setActiveList(KEYS[i]); },
     onPullAdd: (aboveId?: string) => startNew(KEYS[i], aboveId, '', aboveId ? 'before' : 'top'),
     actions: actionsFor(KEYS[i]),
@@ -547,8 +559,30 @@ export function App() {
     celebrate: celebrating === KEYS[i],
   });
 
+  /** The zoomed task's nested tasks, shown from their own level. */
+  const rebase = (n: TaskNode, by: number): TaskNode => ({ ...n, depth: n.depth - by, children: n.children.map((c) => rebase(c, by)) });
+  const zoomTasks = zoomNode ? zoomNode.children.map((c) => rebase(c, c.depth)) : [];
+  const zoomParent = zoomNode?.parentId ? nodeById.get(zoomNode.parentId) : undefined;
+
   return (
     <main className="board">
+      {zoomNode && (
+        <>
+          <div className="zoom-backdrop" onPointerDown={closeZoom} aria-hidden="true" />
+          <Column key={`zoom-${zoomNode.id}`} name={zoomNode.title} groups={[{ key: 'zoom', tasks: zoomTasks }]}
+            progress={zoomNode.percent ?? 0} slot={1} focused blurred={false} extraClass="zoom"
+            onHeaderClick={closeZoom}
+            onUp={zoomParent ? () => { play('open'); setZoomId(zoomParent.id); } : undefined}
+            upLabel={zoomParent?.title}
+            actions={actionsFor('zoom')}
+            revealId={editingKey?.startsWith('zoom:') ? editingId : undefined}
+            onNewTask={() => startNew('zoom')}
+            onActivate={() => setActiveList('zoom')}
+            onPullAdd={(aboveId?: string) => startNew('zoom', aboveId, '', aboveId ? 'before' : 'top')}
+            current pullOff={!!editingKey}
+            emptyPrompt="What needs doing here?" />
+        </>
+      )}
       <Column name={LISTS[0]} groups={lists.today.groups} progress={lists.today.progress} {...col(0)} emptyPrompt="What's the plan for today?"
         onDropTask={(id) => { play('drop'); lists.add(id, 'today'); }} />
       <Column name={LISTS[1]} groups={lists.week.groups} progress={lists.week.progress} {...col(1)} emptyPrompt="What's up next for this week?"

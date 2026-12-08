@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { play } from './sound';
 import type { ListGroup } from '../core/lists';
 import { indexTree, toggleOpen, type TaskNode } from '../core/tasks';
-import { BranchIcon, PlusIcon } from './icons';
+import { BranchIcon, PlusIcon, UpIcon } from './icons';
 import { currentDrag, DRAG_PREFIX, DRAG_TYPE, TaskRow, type RowActions } from './TaskRow';
 
 interface Props {
@@ -19,6 +19,11 @@ interface Props {
   emptyPrompt?: string;
   /** Plays the "all done" moment over this list. */
   celebrate?: boolean;
+  /** Centre stage for one task's nested tasks: go up to its parent. */
+  onUp?(): void;
+  upLabel?: string;
+  /** Extra class, e.g. for the centre-stage task view. */
+  extraClass?: string;
   /** No pulling to add while a new task is being typed. */
   pullOff?: boolean;
   actions: RowActions;
@@ -159,9 +164,10 @@ export function Column(p: Props) {
 
   return (
     <section
-      className={`column${p.focused ? ' focused' : ''}${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}${p.current ? ' current' : ''}`}
+      className={`column${p.focused ? ' focused' : ''}${p.blurred ? ' blurred' : ''}${dragOver ? ' drag-over' : ''}${p.current ? ' current' : ''}${p.extraClass ? ` ${p.extraClass}` : ''}`}
       style={{ left: `${p.slot * (100 / 3)}%` }}
       aria-label={p.name}
+      data-key={p.actions.listKey}
       onPointerDown={p.onActivate}
       inert={p.blurred || undefined}
       onDragOver={(e) => { if (accepts(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDragOver(true); } }}
@@ -173,6 +179,11 @@ export function Column(p: Props) {
       }}
     >
       <header className="col-head">
+        {p.onUp && (
+          <button className="up-crumb" onClick={p.onUp} title="Up a level">
+            <UpIcon /><span>{p.upLabel}</span>
+          </button>
+        )}
         <h2>
           <button onClick={p.onHeaderClick} aria-pressed={p.focused}>
             <span>{p.name}</span>

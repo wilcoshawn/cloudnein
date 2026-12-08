@@ -482,3 +482,29 @@ html.reduce-motion .row:hover { transform: none; }
   .settings-items { right: 0; bottom: 46px; flex-direction: column-reverse; }
   .settings-items button { transform: translateY(calc(46px + var(--i) * 46px)) scale(0.3) rotate(90deg); }
 }
+
+/* ---- Centre stage for a locked task's nested tasks ---- */
+.zoom-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(40, 28, 18, .18); animation: zoom-fade .3s ease both; }
+.column.zoom {
+  position: fixed; z-index: 41; left: 50% !important; top: 50%; bottom: auto; height: 82vh;
+  background: var(--bg, #F6EFE6); border: 0; border-radius: 18px; box-shadow: 0 30px 80px rgba(60,40,20,.25); overflow: hidden;
+  visibility: visible !important;
+  width: min(520px, 92vw); max-height: 82vh;
+  transform: translate(-50%, -50%) scale(1.05);
+  animation: zoom-in .38s cubic-bezier(.2, .9, .3, 1.15) both;
+}
+.column.zoom .col-head h2 { cursor: pointer; }
+.up-crumb {
+  display: inline-flex; align-items: center; gap: 6px; margin-bottom: 4px;
+  border: 0; background: none; padding: 2px 0; cursor: pointer;
+  font: inherit; font-size: 12.5px; color: #8a7764;
+}
+.up-crumb:hover { color: #C08A5B; }
+.zoom-btn {
+  border: 0; background: none; padding: 2px; cursor: pointer; color: #C08A5B;
+  display: inline-flex; border-radius: 6px; transition: transform .15s, background .15s;
+}
+.zoom-btn:hover { background: rgba(192, 138, 91, .14); transform: scale(1.12); }
+@keyframes zoom-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.9); } }
+@keyframes zoom-fade { from { opacity: 0; } }
+html.reduce-motion .column.zoom, html.reduce-motion .zoom-backdrop { animation: none; }
