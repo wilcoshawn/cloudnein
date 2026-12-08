@@ -67,6 +67,9 @@ interface Props {
   actions: RowActions;
 }
 
+/** How long a press lasts before it opens the details. */
+const HOLD_MS = 450;
+
 export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props) {
   const [hint, setHint] = useState<DropZone | null>(null);
   const hasKids = node.children.length > 0;
@@ -78,6 +81,11 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
   const removable = !!actions.onRemove && !!actions.removable?.has(node.id);
   const draft = actions.isDraft(node.id);
   const showInfo = infoId === node.id && !draft;
+  // Press and hold a row to open its details.
+  const hold = useRef<{ t: number; x: number; y: number } | null>(null);
+  const held = useRef(false);
+  const cancelHold = () => { if (hold.current) { clearTimeout(hold.current.t); hold.current = null; } };
+  useEffect(() => cancelHold, []);
   const swipe = useSwipe(!draft && !editing, () => actions.onToggle(node.id), () => actions.onDelete(node.id));
   const removing = actions.removingId === node.id;
   const dx = removing ? 0 : swipe.dx;
@@ -105,6 +113,26 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
         data-id={node.id}
         data-parent={node.parentId}
         {...swipe.bind}
+        onPointerDown={(e) => {
+          swipe.bind.onPointerDown?.(e);
+          held.current = false;
+          cancelHold();
+          if (draft || editing || e.button !== 0 || (e.target as HTMLElement).closest('button, input, textarea, a')) return;
+          const t = window.setTimeout(() => {
+            hold.current = null;
+            held.current = true;
+            if (!showInfo) { play('open'); onInfoClick(node); }
+          }, HOLD_MS);
+          hold.current = { t, x: e.clientX, y: e.clientY };
+        }}
+        onPointerMove={(e) => {
+          swipe.bind.onPointerMove?.(e);
+          const h = hold.current;
+          if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 6) cancelHold();
+        }}
+        onPointerUp={(e) => { swipe.bind.onPointerUp?.(e); cancelHold(); }}
+        onPointerCancel={(e) => { swipe.bind.onPointerCancel?.(); cancelHold(); }}
+        onContextMenu={(e) => { if (held.current) e.preventDefault(); }}
         style={{
           paddingLeft: 20 + node.depth * 22,
           ...(family && { background: shade(family, node.depth) }),
@@ -112,9 +140,10 @@ export function TaskRow({ node, openPath, infoId, onInfoClick, actions }: Props)
             ? { transform: 'translateX(-100%)' }
             : (dx || swipe.settling) && { transform: `translateX(${dx}px)`, transition: dx && !swipe.settling ? 'none' : undefined }),
         }}
-        onClick={(e) => actions.onSelect(node, e.detail)}
+        onClick={(e) => { if (held.current) { held.current = false; return; } actions.onSelect(node, e.detail); }}
         draggable={!draft && !editing}
         onDragStart={(e) => {
+          cancelHold();
           e.stopPropagation(); // a nested row is dragged on its own, not with its parent
           e.dataTransfer.setData(DRAG_TYPE, node.id);
           // Safari only starts some drags when plain text is set too.
