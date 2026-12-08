@@ -372,6 +372,31 @@ export function App() {
     root.setProperty('--font', FONTS[font].stack);
     try { localStorage.setItem('cloudnein.wash', wash); localStorage.setItem('cloudnein.font', font); } catch { /* blocked */ }
   }, [wash, font]);
+  // Signed in: the theme is saved to the account, so it follows you to every device.
+  // The copy in this browser applies instantly while the account's copy loads.
+  const themeSynced = useRef<string | null>(null);
+  useEffect(() => {
+    if (MODE !== 'cloud' || !userId) return;
+    let live = true;
+    themeSynced.current = null;
+    const pull = () => supabase!.from('user_settings').select('data').maybeSingle().then(({ data }) => {
+      if (!live) return;
+      const t = (data?.data ?? {}) as { wash?: string; font?: string };
+      if (t.wash && t.wash in WASHES) setWash(t.wash as Wash);
+      if (t.font && t.font in FONTS) setFont(t.font as Font);
+      themeSynced.current = userId;
+    });
+    pull();
+    // Coming back to the window picks up a change made on another device.
+    window.addEventListener('focus', pull);
+    return () => { live = false; window.removeEventListener('focus', pull); };
+  }, [userId]);
+  useEffect(() => {
+    if (MODE !== 'cloud' || !userId || themeSynced.current !== userId) return;
+    supabase!.from('user_settings')
+      .upsert({ user_id: userId, data: { wash, font }, updated_at: new Date().toISOString() })
+      .then(({ error }) => { if (error) setListError("Your theme couldn't be saved to your account."); });
+  }, [wash, font, userId]);
   const meta = session?.user.user_metadata as { full_name?: string; name?: string } | undefined;
   const displayName = MODE === 'demo' ? 'Demo' : meta?.full_name || meta?.name || session?.user.email || 'You';
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem('cloudnein.sound') !== '0');
